@@ -238,7 +238,7 @@ export function seamlessTile(img: Rgba): Rgba {
  * 無地の生地の見本か：色みがほとんど変わらず、明るさのむらも小さく（しわや折り目の濃淡くらい）、
  * 縦にも横にも決まった長さでくり返さない（ボーダー・チェック・キルトではない）
  */
-export function plainCloth(img: Rgba): boolean {
+export function plainCloth(img: Rgba, solid = false): boolean {
   const { width: w, height: h, data } = img;
   const n = w * h;
   let l = 0;
@@ -262,8 +262,10 @@ export function plainCloth(img: Rgba): boolean {
   cb /= n;
   const lumSpread = Math.sqrt(Math.max(0, l2 / n - l * l));
   const chroma = Math.sqrt(Math.max(0, c2 / n - ca * ca - cb * cb));
-  // しわの濃淡は明るい生地ほど大きい（光の当たり方の割合なので）
-  if (chroma > 8 || lumSpread > Math.max(14, l * 0.18)) return false;
+  // しわの濃淡は明るい生地ほど大きい（光の当たり方の割合なので）。
+  // 無地と分かっている服（solid）は、しわの濃い写真（デニムなど）でも、くり返す柄がなければ無地とみなす
+  if (solid ? chroma > 14 || lumSpread > Math.max(40, l * 0.45) : chroma > 8 || lumSpread > Math.max(14, l * 0.18))
+    return false;
   return shiftErrors(img).best >= REPEATS && shiftErrors(transpose(img)).best >= REPEATS;
 }
 

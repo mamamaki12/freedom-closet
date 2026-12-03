@@ -26,6 +26,7 @@ interface Item {
     subType: string;
     color: Garment["color"];
     photo: string;
+    material?: Garment["material"];
   }[];
   angle?: number;
   /** 体型への変形をする（写真から作った体型のつもりで）。省略すると身長・体重だけの標準体型 */
@@ -35,7 +36,7 @@ interface Item {
   /** 模様を貼らず、面の材質ごとに色を塗る（形と貼り分けの確認用。0: 前、1: 背中など、2: 袖） */
   flat?: boolean;
   /** 材質を一部だけ変えて描く（見え方の原因を探す用） */
-  tweak?: { sheen?: number; noMap?: boolean; roughness?: number; sheenFromMap?: boolean; sheenRoughness?: number };
+  tweak?: { sheen?: number; noMap?: boolean; roughness?: number; sheenFromMap?: boolean; sheenRoughness?: number; specular?: number; env?: number };
   width?: number;
   height?: number;
   /** 一部を大きく見る（at を画面の中心に、scale 倍に） */
@@ -63,6 +64,7 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
       category: it.category,
       subType: it.subType,
       color: it.color,
+      material: it.material,
       seasons: [],
       formality: 2,
       warmth: 2,
@@ -92,6 +94,7 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
         profile,
         { warp: !!it.warp, shoeModel: !it.oldShoes },
       );
+      (window as unknown as { lastScene: THREE.Object3D }).lastScene = scene;
       if (it.noShadow)
         scene.traverse(
           (o) => ((o as { castShadow?: boolean }).castShadow = false),
@@ -120,6 +123,8 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
             if (tw.sheen !== undefined) mat.sheen = tw.sheen;
             if (tw.roughness !== undefined) mat.roughness = tw.roughness;
             if (tw.sheenRoughness !== undefined) mat.sheenRoughness = tw.sheenRoughness;
+            if (tw.specular !== undefined) mat.specularIntensity = tw.specular;
+            if (tw.env !== undefined) mat.envMapIntensity = tw.env;
             if (tw.sheenFromMap) mat.sheenColorMap = mat.map;
             if (tw.noMap) {
               mat.map = null;

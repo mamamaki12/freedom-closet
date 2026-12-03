@@ -5,6 +5,8 @@ import type { LookShape } from "../domain/look";
 import type { Neck } from "../domain/look";
 import { gridAt, type AlignGrid } from "./align";
 import { buildCollar } from "./collar";
+import { drape, type ClothMesh, type DrapeOpts } from "./drape";
+import type { FabricSpec } from "./fabric";
 import type { Aux, Fitted, Human, HumanMesh, Marks, V3 } from "./human";
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -217,12 +219,15 @@ export class Layers {
       const j = yb * S + sec;
       if (r > this.r[j]) this.r[j] = r;
     };
-    const N = 4;
+    const edge = (i: number, j: number) =>
+      Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]);
     for (let f = 0; f < index.length; f += 3) {
       const a = index[f];
       const b = index[f + 1];
       const c = index[f + 2];
       if (!use(a) || !use(b) || !use(c)) continue;
+      // 5mm おきに調べる（しわを付けて細かくした面は、少ない点で足りる）
+      const N = Math.min(4, Math.max(1, Math.ceil(Math.max(edge(a, b), edge(b, c), edge(c, a)) / 0.005)));
       for (let u = 0; u <= N; u++)
         for (let v = 0; u + v <= N; v++) {
           const wa = u / N;
@@ -289,6 +294,8 @@ export interface CutSpec {
   /** 重ね着（下に着た服より外へ出し、この服も覚える）。torso は腕でない頂点 */
   layers?: Layers;
   torso?: (i: number) => boolean;
+  /** しわ・ひだ・すその厚み（drape.ts）。なければ切り出したまま。levels は面を細かくする回数 */
+  soft?: { opts: DrapeOpts; levels?: number; skipHem?: (cx: number, cy: number) => boolean };
 }
 
 /**
@@ -321,10 +328,11 @@ export function cutPiece(
   // 法線は切る前のメッシュ全体から取り、継ぎ目や切り口で陰影が途切れないようにする
   const full = vertexNormals(p, mesh.index);
 
-  // 頂点ごとの値：位置3・法線3・keep・fields・写真から見本への割合。辺の上に作る点（番号は n から）は両はしの値の間
+  // 頂点ごとの値：位置3・法線3・keep・fields・写真から見本への割合・腕と脚の骨の重み。辺の上に作る点（番号は n から）は両はしの値の間
   const F = spec.fields ?? [];
   const fadeAt = 7 + F.length;
-  const stride = fadeAt + 1;
+  const partAt = fadeAt + 1;
+  const stride = partAt + 2;
   const vals: number[] = [];
   for (let i = 0; i < n; i++) {
     for (let e = 0; e < 3; e++) vals.push(p[i * 3 + e]);
@@ -333,6 +341,7 @@ export function cutPiece(
     vals.push(clamp(spec.keep(i, p), -1e3, 1e3));
     for (const f of F) vals.push(clamp(f(i), -1e3, 1e3));
     vals.push(spec.photoFade ? clamp(spec.photoFade.side(i), 0, 1) : 0);
+    vals.push(mesh.parts[i * 4 + 1], mesh.parts[i * 4 + 2]);
   }
   const from: number[] = []; // 作った点の両はし
   const ts: number[] = []; // 1つめのはしから、どれだけ進んだところか
@@ -475,6 +484,8 @@ export function cutPiece(
   const src: number[] = [];
   const fade: number[] = [];
   const fadeUv: number[] = [];
+  const armW: number[] = [];
+  const legW: number[] = [];
   const index: number[][] = [[], [], []];
   for (const t of tris) {
     let corner: [number, number, number][];
@@ -507,6 +518,8 @@ export function cutPiece(
         for (let e = 0; e < 6; e++) (e < 3 ? outPos : outNrm).push(vals[v * stride + e]);
         uv.push(corner[k][0], corner[k][1]);
         src.push(origin(v));
+        armW.push(vals[v * stride + partAt]);
+        legW.push(vals[v * stride + partAt + 1]);
         if (spec.photoFade) {
           if (t.g === 0) {
             const band = spec.photoFade.band?.(corner[k][0]) ?? 0;
@@ -529,29 +542,48 @@ export function cutPiece(
       index[t.g].push(o);
     }
   }
-  const nrm = new Float32Array(outNrm);
-  for (let i = 0; i < nrm.length; i += 3) {
-    const l = Math.hypot(nrm[i], nrm[i + 1], nrm[i + 2]) || 1;
-    nrm[i] /= l;
-    nrm[i + 1] /= l;
-    nrm[i + 2] /= l;
+  for (let i = 0; i < outNrm.length; i += 3) {
+    const l = Math.hypot(outNrm[i], outNrm[i + 1], outNrm[i + 2]) || 1;
+    outNrm[i] /= l;
+    outNrm[i + 1] /= l;
+    outNrm[i + 2] /= l;
   }
-  const positions = new Float32Array(outPos);
-  const all = new Uint32Array([...index[0], ...index[1], ...index[2]]);
+  let cloth: ClothMesh = {
+    pos: outPos,
+    nrm: outNrm,
+    attrs: [
+      { name: "uv", size: 2, data: uv },
+      { name: "src", size: 1, data: src, mode: "first" },
+      { name: "armW", size: 1, data: armW },
+      { name: "legW", size: 1, data: legW },
+      ...(spec.photoFade
+        ? [
+            { name: "photoFade", size: 1, data: fade },
+            { name: "swatchUv", size: 2, data: fadeUv },
+          ]
+        : []),
+    ],
+    groups: index,
+  };
+  // しわ・ひだを付け、すそ・袖口に厚みを付ける（重ね着の表に覚える前に。上に着る服がしわの山より外に出るように）
+  if (spec.soft) cloth = drape(cloth, spec.soft.opts, spec.soft);
+  const attr = (name: string) => cloth.attrs.find((a) => a.name === name);
+  const srcOf = attr("src")!.data;
+  const positions = new Float32Array(cloth.pos);
+  const all = new Uint32Array([...cloth.groups[0], ...cloth.groups[1], ...cloth.groups[2]]);
   if (spec.layers)
-    spec.layers.add(positions, all, (j) => !spec.torso || spec.torso(src[j]));
+    spec.layers.add(positions, all, (j) => !spec.torso || spec.torso(srcOf[j]));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-  geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2));
-  if (spec.photoFade) {
-    geo.setAttribute("photoFade", new THREE.BufferAttribute(new Float32Array(fade), 1));
-    geo.setAttribute("swatchUv", new THREE.BufferAttribute(new Float32Array(fadeUv), 2));
+  geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(cloth.nrm), 3));
+  for (const a of cloth.attrs) {
+    if (a.name === "src" || a.name === "armW" || a.name === "legW") continue;
+    geo.setAttribute(a.name, new THREE.BufferAttribute(new Float32Array(a.data), a.size));
   }
   geo.setIndex(new THREE.BufferAttribute(all, 1));
-  geo.addGroup(0, index[0].length, 0);
-  geo.addGroup(index[0].length, index[1].length, 1);
-  geo.addGroup(index[0].length + index[1].length, index[2].length, 2);
+  geo.addGroup(0, cloth.groups[0].length, 0);
+  geo.addGroup(cloth.groups[0].length, cloth.groups[1].length, 1);
+  geo.addGroup(cloth.groups[0].length + cloth.groups[1].length, cloth.groups[2].length, 2);
   if (plane) geo.userData.swatchPlane = plane;
   return geo;
 }
@@ -778,7 +810,21 @@ interface Ctx {
    * そこは写真を使わず生地の見本にする
    */
   sleeveBand: number;
+  /** 素材としわの付け方（なければ、しわを付けない） */
+  cloth?: GarmentCloth;
 }
+
+/** 服の素材と、しわの形を決める種など（drape.ts） */
+export interface GarmentCloth {
+  spec: FabricSpec;
+  /** 服ごとに決まった乱数の種（同じ服はいつも同じしわ） */
+  seed: number;
+  /** プリーツスカート */
+  pleats?: boolean;
+}
+
+/** 首のまわりの輪（えりを付ける）には、すその厚みを付けない */
+const neckLoop = (m: Marks) => (cx: number, cy: number) => cy > m.chestY && Math.abs(cx) < 0.03;
 
 /**
  * 本体（写真1枚）を脇に向かって生地の見本に切り替える割合（cutPiece の photoFade）。
@@ -1027,6 +1073,8 @@ function upperPiece(
     fade: [number, number];
     drape: boolean;
     swatchBody?: boolean;
+    /** すその下に別の布（コート・ワンピースの下半分）が続く。すそに厚みやリブを付けない */
+    continues?: boolean;
   },
 ): Piece[] {
   const { human, fit, m } = ctx;
@@ -1058,7 +1106,11 @@ function upperPiece(
       if (k >= 0) c = Math.min(c, sleeve - k);
       return c;
     },
-    ease: (i) => (isArm(i) ? opts.ease * 0.85 : opts.ease),
+    // 半袖は袖口に向かって腕から少し離れる（本物の袖のように、袖口が腕にはりつかない）
+    ease: (i) =>
+      isArm(i)
+        ? opts.ease * 0.85 + (sleeve < 0.5 && sleeve > 0.1 ? 0.007 * smooth((aux.armK[i] - 0.02) / Math.max(0.05, sleeve - 0.02)) : 0)
+        : opts.ease,
     // 腕か（骨の重み）・前か（胴の軸より前）・左か。袖は左右で別に測る。
     // 背中は写真の裏返しではなく生地の見本にする（前のプリントやボタンが背中に出ないように）
     fields: [
@@ -1105,6 +1157,25 @@ function upperPiece(
     swatchMatch: ctx.match && { ...ctx.match, near: ctx.tile },
     layers: ctx.layers,
     torso: (i) => !isArm(i),
+    soft: ctx.cloth && {
+      opts: {
+        spec: ctx.cloth.spec,
+        marks: m,
+        seed: ctx.cloth.seed,
+        kind: "upper",
+        hemY: opts.hemY,
+        sleeve,
+        loose: clamp(opts.ease / 0.011, 0.8, 1.5),
+        quilt: opts.puffy,
+        hemRib: !!ctx.cloth.spec.rib && !opts.continues,
+        cuffRib: !!ctx.cloth.spec.rib,
+        // アウターより内に着る服（ゆとりが小さい）は、袖のしわをアウターの袖とのすき間（約 5mm）より浅く
+        armCap: opts.ease < 0.015 ? 0.0035 : undefined,
+        // 下半分は上半分の上に重なって、スカートの型の上のはしから見えるので、そこでしわを 0 に
+        seamY: opts.continues ? skirtTop(fit) : undefined,
+      },
+      skipHem: (cx, cy) => neckLoop(m)(cx, cy) || (!!opts.continues && Math.abs(cx) < 0.06 && cy < opts.hemY + 0.03),
+    },
   };
   const geometry = cutPiece(mesh, pos, spec);
   if (!geometry) return [];
@@ -1123,6 +1194,12 @@ function upperPiece(
     outside: layers && ((x, y, z) => layers.neckOuter(x, y, z, m.neckCz)),
   });
   if (collar) {
+    // Tシャツ・ニット・スウェットの丸首・Vネックはリブ編み
+    const cl = ctx.cloth?.spec;
+    if (cl && (opts.neck === "crew" || opts.neck === "v") && (cl.rib || cl.weave === "jersey")) {
+      const count = collar.getAttribute("position").count;
+      collar.setAttribute("rib", new THREE.BufferAttribute(new Float32Array(count).fill(1), 1));
+    }
     if (layers) {
       const cp = collar.getAttribute("position").array as Float32Array;
       layers.addNeck(cp, m.neckCz);
@@ -1131,6 +1208,13 @@ function upperPiece(
     out.push({ geometry: collar, body: "swatch" });
   }
   return out;
+}
+
+/** スカートの型の上のはし（コート・ワンピースの上下の継ぎ目。下半分はここから上半分に重なる） */
+function skirtTop(fit: Fitted): number {
+  let top = -Infinity;
+  for (let i = 1; i < fit.skirt.length; i += 3) top = Math.max(top, fit.skirt[i]);
+  return top;
 }
 
 /** スカート（またはコート・ワンピースの下半分）をスカートのメッシュから切り出す */
@@ -1145,6 +1229,9 @@ function skirtPiece(
     fade?: [number, number];
     /** 上半分（upperPiece）の見本の当て方。背中の模様を上下でつなげる */
     plane?: SwatchPlane;
+    /** 上に別の布（コート・ワンピースの上半分）が続く。上のふちに厚みを付けない */
+    continues?: boolean;
+    puffy?: boolean;
   },
 ): Piece | undefined {
   const { human, fit, m } = ctx;
@@ -1162,6 +1249,23 @@ function skirtPiece(
     photoFade: opts.fade && sideFade(ctx, pos, 0, opts.fade[0], opts.fade[1]),
     swatchMatch: opts.fade && ctx.match && { ...ctx.match, near: ctx.tile, plane: opts.plane },
     layers: ctx.layers,
+    soft: ctx.cloth && {
+      opts: {
+        spec: ctx.cloth.spec,
+        marks: m,
+        seed: ctx.cloth.seed + 7,
+        kind: "skirt",
+        hemY: opts.hemY,
+        flare: opts.flare,
+        loose: clamp(opts.ease / 0.011, 0.8, 1.5),
+        pleats: ctx.cloth.pleats && !opts.continues,
+        quilt: opts.puffy,
+        seamY: opts.continues ? skirtTop(fit) : undefined,
+      },
+      // スカートのメッシュは粗いので2回細かくする
+      levels: 2,
+      skipHem: (_cx, cy) => !!opts.continues && cy > opts.hemY + 0.08,
+    },
   };
   const geometry = cutPiece(mesh, pos, spec);
   return geometry && { geometry, body: opts.swatchBody ? "swatch" : "whole" };
@@ -1193,7 +1297,7 @@ function overShoes(p: Float32Array, room: ShoeRoom) {
 /** パンツ（腰から脚）をタイツから切り出す */
 function pantsPiece(
   ctx: Ctx,
-  opts: { to: number; ease: (t: number) => number; drape: number; room?: ShoeRoom },
+  opts: { to: number; ease: (t: number) => number; drape: number; room?: ShoeRoom; width: "slim" | "regular" | "wide" },
 ): Piece | undefined {
   const { human, fit, m } = ctx;
   const mesh = human.tights;
@@ -1258,6 +1362,18 @@ function pantsPiece(
     },
     layers: ctx.layers,
     torso: (i) => mesh.parts[i * 4 + 1] < 0.5,
+    soft: ctx.cloth && {
+      opts: {
+        spec: ctx.cloth.spec,
+        marks: m,
+        seed: ctx.cloth.seed,
+        kind: "pants",
+        hemY: m.ankleY,
+        legTo: opts.to,
+        width: opts.width,
+        centerCrease: ctx.cloth.spec.weave === "fineTwill" && ctx.cloth.spec.stiff >= 0.55 && ctx.cloth.spec.roughness < 0.8,
+      },
+    },
   };
   const geometry = cutPiece(mesh, pos, spec);
   return geometry && { geometry, body: "swatch" };
@@ -1303,6 +1419,7 @@ export function garmentPieces(
     shoeRoom?: ShoeRoom;
   } = {},
   layers?: Layers,
+  cloth?: GarmentCloth,
 ): Piece[] {
   const m = fit.marks;
   // 生地の見本の大きさ：写真の中で見本が基準の幅（胴の幅、ボトムスは腰の幅）の何倍かを、3Dの同じ幅に掛ける
@@ -1328,6 +1445,7 @@ export function garmentPieces(
     layers,
     match: photo.swatchMatch,
     sleeveBand: longSleeves && photo.bodyU ? 0.24 * smooth((bu1 - bu0 - 0.72) / 0.14) : 0,
+    cloth,
   };
   const sleeveLen = (s: "none" | "short" | "long") =>
     s === "none" ? 0.04 : s === "short" ? 0.3 : 0.96;
@@ -1402,6 +1520,7 @@ export function garmentPieces(
             drape: true,
             photoRect: upRect,
             fade: OUTER_FADE,
+            continues: true,
           }),
         );
         pieces.push(
@@ -1412,6 +1531,8 @@ export function garmentPieces(
             photoRect: lowRect,
             fade: OUTER_FADE,
             plane: pieces[0]?.geometry.userData.swatchPlane,
+            continues: true,
+            puffy: shape.puffy,
           }),
         );
       }
@@ -1431,6 +1552,7 @@ export function garmentPieces(
         drape: true,
         photoRect: upRect,
         fade: TOP_FADE,
+        continues: true,
       });
       return [
         ...upper,
@@ -1441,6 +1563,7 @@ export function garmentPieces(
           photoRect: lowRect,
           fade: TOP_FADE,
           plane: upper[0]?.geometry.userData.swatchPlane,
+          continues: true,
         }),
       ].filter((p): p is Piece => !!p);
     }
@@ -1476,6 +1599,7 @@ export function garmentPieces(
         drape:
           shape.width === "wide" ? 0.97 : shape.width === "regular" ? 0.9 : 0,
         room: to > 0.9 ? photo.shoeRoom : undefined,
+        width: shape.width,
       });
       return piece ? [piece] : [];
     }
