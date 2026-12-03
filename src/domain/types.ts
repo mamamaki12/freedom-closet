@@ -54,6 +54,42 @@ export const PATTERN_SHORT: Record<Pattern, string> = {
   print: "柄",
 };
 
+/** 素材。3Dの見え方（光り方・編み目や織り目・しわの硬さ）に使う。省略は種類の名前から決める */
+export const FABRICS = [
+  "jersey",
+  "knit",
+  "sweat",
+  "shirting",
+  "silky",
+  "denim",
+  "twill",
+  "wool",
+  "suiting",
+  "nylon",
+  "down",
+  "leather",
+  "corduroy",
+  "fleece",
+] as const;
+export type Fabric = (typeof FABRICS)[number];
+
+export const FABRIC_LABELS: Record<Fabric, string> = {
+  jersey: "綿（Tシャツ地）",
+  knit: "ニット",
+  sweat: "スウェット",
+  shirting: "シャツ地",
+  silky: "とろみ素材",
+  denim: "デニム",
+  twill: "チノ・綿の織物",
+  wool: "ウール",
+  suiting: "スラックス地",
+  nylon: "ナイロン",
+  down: "ダウン",
+  leather: "レザー",
+  corduroy: "コーデュロイ",
+  fleece: "フリース・ボア",
+};
+
 export const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
 export type Season = (typeof SEASONS)[number];
 
@@ -99,6 +135,8 @@ export interface GarmentInfo {
   pattern?: Pattern;
   /** 2番目に目立つ色（柄の色や切り替えの色）。無地なら省略 */
   subColor?: ColorName;
+  /** 素材。省略は種類の名前から決める（本人が選んだときだけ入る） */
+  material?: Fabric;
   seasons: Season[];
   formality: Formality;
   warmth: Warmth;

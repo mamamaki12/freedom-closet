@@ -4,7 +4,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { COLORS } from "../domain/colors";
 import { lookShape, type Neck } from "../domain/look";
 import type { Profile } from "../domain/profile";
-import type { Garment } from "../domain/types";
+import { isPatterned, type Garment } from "../domain/types";
 import {
   buildBody,
   buildGarment,
@@ -17,6 +17,8 @@ import { garmentMatte } from "./cutout";
 import { alignGrid } from "./align";
 import type { SwatchMatch } from "./garments";
 import { loadShoe } from "./shoe";
+import { FABRIC_SPECS, fabricOf } from "./fabric";
+import { seedOf } from "./drape";
 import { patternTilt, plainCloth, seamlessTile, softenWrinkles } from "./tile";
 import {
   boxBlur,
@@ -64,7 +66,7 @@ function canvasOf(w: number, h: number) {
 export async function garmentTextures(
   photo: Blob,
   color: string,
-  opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck } = {},
+  opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck; solid?: boolean } = {},
 ): Promise<Omit<Paint, "color">> {
   const kind = opts.kind ?? "upper";
   const bmp = await createImageBitmap(photo);
@@ -145,6 +147,11 @@ export async function garmentTextures(
     wctx.drawImage(cut, 0, 0);
   }
 
+  // 写真に写った光のむら（明るい側・暗い側、ハンガーの影）を弱める。3Dのしわと光で陰影を付けるので、
+  // 写真の陰影が残ると二重になり、つやのある布のように見える。柄が消えないよう、ゆるやかなむらだけを半分ほど。
+  // 無地の服は、写真に写ったしわの陰も半分にする（濃いロゴや縫い目のような、はっきりした濃淡は残す）
+  if (ok) evenLight(wctx, whole.width, whole.height, opts.solid ? 0.6 : 0.35, opts.solid ? 0.5 : 0);
+
   // 生地の見本が見つからない（切り抜きに失敗した）ときは、服の範囲の左上寄りの四角
   const short = Math.min(bw, bh);
   const bodySq = plan.body ?? {
@@ -183,7 +190,7 @@ export async function garmentTextures(
     flattenLight(d.data, N, 18);
     const t = seamlessTile(d);
     // 無地の生地は、見本に入ったしわや折り目を弱める（敷き詰めると同じしわがくり返して柄に見える）
-    if (plainCloth(d)) softenWrinkles(t);
+    if (plainCloth(d, opts.solid)) softenWrinkles(t);
     const out = canvasOf(t.width, t.height);
     const octx = out.getContext("2d")!;
     const od = octx.createImageData(t.width, t.height);
@@ -310,6 +317,66 @@ export async function garmentTextures(
 }
 
 /**
+ * 写真の明るさのゆるやかなむらを、strength の割合だけならす（明るさだけ。色はそのまま）。
+ * 1/4 に縮めた明るさを大きくぼかして、まわりの平均との比で直す。
+ * wrinkle（0〜1）は、それより細かいしわの陰（数 mm〜数 cm）を弱める割合。まわりとの差が 2 割ほどまでのところだけ
+ */
+function evenLight(ctx: CanvasRenderingContext2D, W: number, H: number, strength: number, wrinkle = 0) {
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const q = 4;
+  const w = Math.ceil(W / q);
+  const h = Math.ceil(H / q);
+  const small = new Float32Array(w * h);
+  const cnt = new Float32Array(w * h);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const j = Math.floor(y / q) * w + Math.floor(x / q);
+      small[j] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      cnt[j]++;
+    }
+  let mean = 0;
+  for (let j = 0; j < w * h; j++) {
+    small[j] /= cnt[j];
+    mean += small[j];
+  }
+  mean /= w * h;
+  const low = boxBlur(boxBlur(small, w, h, 10), w, h, 10);
+  // しわの陰を弱めるときは、もとの大きさの明るさを少しだけぼかす（糸や編み目の細かいざらつきは残す）
+  let mid: Float32Array | undefined;
+  if (wrinkle > 0) {
+    const L = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    mid = boxBlur(L, W, H, 2);
+  }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      // となりの小さな格子とのあいだをなめらかに
+      const fx = Math.min(w - 1.001, Math.max(0, x / q - 0.5));
+      const fy = Math.min(h - 1.001, Math.max(0, y / q - 0.5));
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const tx = fx - x0;
+      const ty = fy - y0;
+      const sample = (a: Float32Array) =>
+        (a[y0 * w + x0] * (1 - tx) + a[y0 * w + x0 + 1] * tx) * (1 - ty) +
+        (a[(y0 + 1) * w + x0] * (1 - tx) + a[(y0 + 1) * w + x0 + 1] * tx) * ty;
+      const l = sample(low);
+      let k = Math.min(1.5, Math.max(0.7, (mean / Math.max(1, l)) ** strength));
+      if (mid) {
+        const md = Math.max(1, mid[y * W + x]);
+        const dev = Math.abs(md / Math.max(1, l) - 1);
+        const w2 = wrinkle * (1 - Math.min(1, Math.max(0, (dev - 0.25) / 0.15)));
+        k *= (l / md) ** w2;
+      }
+      const i = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, d[i + c] * k);
+    }
+  ctx.putImageData(img, 0, 0);
+}
+
+/**
  * 写真のえりのところ（枠の上のはしからの深さ。枠の高さに対する割合）。
  * center は首のまん中、side は首の付け根の少し外（width は首の付け根までの何倍の幅まで）
  */
@@ -331,10 +398,17 @@ function paintFor(g: Garment): Promise<Paint> {
       g.category === "shoes" ? "shoes" : g.category === "bottoms" ? "lower" : "upper";
     const shape = lookShape(g);
     const neck = "neck" in shape ? shape.neck : undefined;
-    p = garmentTextures(g.photo, color, { kind, neck }).catch(() => ({}));
+    p = garmentTextures(g.photo, color, { kind, neck, solid: !isPatterned(g) }).catch(() => ({}));
     paints.set(g.photo, p);
   }
-  return p.then((t) => ({ ...t, color }));
+  // 素材ごとの光り方・しわ。しわの形は服ごとに決まった乱数で、開くたびに同じになる
+  return p.then((t) => ({
+    ...t,
+    color,
+    cloth: FABRIC_SPECS[fabricOf(g)],
+    seed: seedOf(g.id),
+    pleats: /プリーツ/.test(g.subType),
+  }));
 }
 
 // ---------- 場面 ----------

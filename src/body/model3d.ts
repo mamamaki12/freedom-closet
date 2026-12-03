@@ -4,6 +4,8 @@ import * as THREE from "three";
 import type { LookShape } from "../domain/look";
 import type { Profile } from "../domain/profile";
 import { garmentPieces, Layers, underwear, type ShoeRoom, type SwatchMatch, type UvMode } from "./garments";
+import type { FabricSpec } from "./fabric";
+import { weaveTexture } from "./weave";
 import { fitHuman, loadHuman, type Fitted, type Human, type V3 } from "./human";
 import { fitShoe, shoeLift, shoeMaterial, type ShoeAsset, type ShoeLook, type ShoeModel } from "./shoe";
 import type { BodyScan } from "./types";
@@ -61,6 +63,12 @@ export interface Paint {
   sleeveTile?: [number, number];
   /** 生地の見本を、写真（whole）の柄に重ねるための対応（脇で写真から見本へ切り替えるところで柄がずれないように） */
   swatchMatch?: SwatchMatch;
+  /** 素材（光り方・表面の凹凸・しわの付け方）。なければ前と同じ見え方で、しわも付けない */
+  cloth?: FabricSpec;
+  /** 服ごとのしわの形を決める乱数の種 */
+  seed?: number;
+  /** プリーツスカート */
+  pleats?: boolean;
 }
 
 const SKIN = new THREE.MeshStandardMaterial({
@@ -75,7 +83,7 @@ const UNDER = new THREE.MeshStandardMaterial({
   side: THREE.DoubleSide,
 });
 
-/** 布の材質。sheen で布らしいやわらかな光り方にする */
+/** 布の材質。sheen で布らしいやわらかな光り方にし、素材（paint.cloth）ごとに光り方・表面の凹凸・しわの陰を変える */
 export function fabric(
   paint: Paint,
   kind: UvMode | "sleeve",
@@ -101,54 +109,123 @@ export function fabric(
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
     } else map = tiled(base);
   }
+  const c = paint.cloth;
   // 布のつやは生地の色にする（白いつやだと、黒や紺の服が白っぽくかすんで見える）
   const mat = new THREE.MeshPhysicalMaterial({
     color: map ? "#ffffff" : paint.color,
     map,
-    roughness: 0.92,
+    roughness: c?.roughness ?? 0.92,
     metalness: 0,
-    sheen: 0.6,
-    sheenRoughness: 0.85,
+    sheen: c?.sheen ?? 0.6,
+    sheenRoughness: c?.sheenRoughness ?? 0.85,
     sheenColor: new THREE.Color(map ? "#ffffff" : paint.color),
     sheenColorMap: map ?? null,
+    specularIntensity: c?.specular ?? 1,
+    clearcoat: c?.clearcoat ?? 0,
+    clearcoatRoughness: c?.clearcoatRoughness ?? 0,
     side: THREE.DoubleSide,
   });
-  if (kind === "whole" && map && paint.swatch) blendSwatch(mat, tiled(paint.swatch));
+  clothShader(mat, {
+    swatch: kind === "whole" && map && paint.swatch ? tiled(paint.swatch) : undefined,
+    cloth: c,
+  });
   return mat;
 }
 
 /**
- * 写真1枚の材質に、生地の見本を混ぜる。頂点の photoFade の割合で、写真から見本（座標は頂点の swatchUv）に切り替える
- * （cutPiece の photoFade）。脇で写真が背中の見本へ継ぎ目なくつながり、写真の脇に写った袖や影も見えなくなる。
- * この2つを持たない形では photoFade が 0 になり、写真のまま
+ * 布の材質の描き方を足す。
+ * - swatch：写真1枚の材質に、生地の見本を混ぜる。頂点の photoFade の割合で、写真から見本（座標は頂点の swatchUv）に切り替える
+ *   （cutPiece の photoFade）。脇で写真が背中の見本へ継ぎ目なくつながり、写真の脇に写った袖や影も見えなくなる。
+ *   この2つを持たない形では photoFade が 0 になり、写真のまま
+ * - cloth：素材の表面の凹凸（編み目・織り目。weave.ts）を服の上の位置から前・横・上の3方向に当てて光り方を変え、
+ *   糸の色のむら・デニムの白い横糸・しわの谷の陰（頂点の crease）・山の色落ち（ridge）を色に入れる。
+ *   頂点の rib が 1 のところ（すそ・袖口・えりのリブ）はゴム編みの模様にする
  */
-function blendSwatch(mat: THREE.MeshPhysicalMaterial, swatch: THREE.Texture) {
+function clothShader(mat: THREE.MeshPhysicalMaterial, opts: { swatch?: THREE.Texture; cloth?: FabricSpec }) {
+  const { swatch, cloth } = opts;
+  if (!swatch && !cloth) return;
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.swatchMap = { value: swatch };
-    const vary = "varying vec2 vSwatchUv;\nvarying float vPhotoFade;\n";
+    let vPars = "";
+    let vMain = "";
+    let fPars = "";
+    if (swatch) {
+      shader.uniforms.swatchMap = { value: swatch };
+      vPars += "attribute vec2 swatchUv;\nattribute float photoFade;\nvarying vec2 vSwatchUv;\nvarying float vPhotoFade;\n";
+      vMain += "vSwatchUv = swatchUv;\nvPhotoFade = photoFade;\n";
+      fPars += "uniform sampler2D swatchMap;\nvarying vec2 vSwatchUv;\nvarying float vPhotoFade;\n";
+    }
+    let mapChunk = "#include <map_fragment>";
+    if (swatch)
+      mapChunk = `#ifdef USE_MAP\n\tdiffuseColor *= mix( texture2D( map, vMapUv ), texture2D( swatchMap, vSwatchUv ), vPhotoFade );\n#endif`;
+    let normalChunk = "#include <normal_fragment_maps>";
+    if (cloth) {
+      shader.uniforms.clothMap = { value: weaveTexture(cloth.weave) };
+      shader.uniforms.ribMap = { value: weaveTexture("rib") };
+      shader.uniforms.clothScale = { value: new THREE.Vector2(1 / cloth.weaveSize[0], 1 / cloth.weaveSize[1]) };
+      shader.uniforms.clothK = { value: new THREE.Vector4(cloth.bump * BUMP, cloth.heather, cloth.weft ?? 0, cloth.crease) };
+      shader.uniforms.clothWear = { value: cloth.wear ?? 0 };
+      vPars += "attribute float crease;\nattribute float ridge;\nattribute float rib;\nvarying vec3 vClothPos;\nvarying vec3 vClothN;\nvarying vec3 vFold;\n";
+      vMain += "vClothPos = position;\nvClothN = normal;\nvFold = vec3( crease, ridge, rib );\n";
+      fPars += `uniform sampler2D clothMap;
+uniform sampler2D ribMap;
+uniform vec2 clothScale;
+uniform vec4 clothK;
+uniform float clothWear;
+varying vec3 vClothPos;
+varying vec3 vClothN;
+varying vec3 vFold;
+// 前・横・上の3方向から当てる（服の縦の向き y が、模様の縦）
+vec4 clothSample( sampler2D m, vec2 scale ) {
+\tvec3 w = pow( abs( normalize( vClothN ) ), vec3( 4.0 ) );
+\tw /= w.x + w.y + w.z + 1e-5;
+\treturn texture2D( m, vClothPos.zy * scale ) * w.x + texture2D( m, vClothPos.xz * scale ) * w.y + texture2D( m, vClothPos.xy * scale ) * w.z;
+}
+vec3 clothBump( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection ) {
+\tvec3 vSigmaX = normalize( dFdx( surf_pos.xyz ) );
+\tvec3 vSigmaY = normalize( dFdy( surf_pos.xyz ) );
+\tvec3 R1 = cross( vSigmaY, surf_norm );
+\tvec3 R2 = cross( surf_norm, vSigmaX );
+\tfloat fDet = dot( vSigmaX, R1 ) * faceDirection;
+\tvec3 vGrad = sign( fDet ) * ( dHdxy.x * R1 + dHdxy.y * R2 );
+\treturn normalize( abs( fDet ) * surf_norm - vGrad );
+}
+`;
+      mapChunk += `
+vec4 clothS = mix( clothSample( clothMap, clothScale ), clothSample( ribMap, clothScale ), clamp( vFold.z, 0.0, 1.0 ) );
+diffuseColor.rgb *= 1.0 + clothK.y * ( clothS.g - 0.5 ) * 2.0;
+diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3( 0.40, 0.42, 0.46 ), clothK.z * clothS.b );
+diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.3 + vec3( 0.06 ), clothWear * vFold.y );
+diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
+`;
+      normalChunk += `
+{
+\tfloat clothH = clothS.r * clothK.x;
+\tnormal = clothBump( - vViewPosition, normal, vec2( dFdx( clothH ), dFdy( clothH ) ), faceDirection );
+}
+`;
+    }
     shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <uv_pars_vertex>",
-        `#include <uv_pars_vertex>\nattribute vec2 swatchUv;\nattribute float photoFade;\n${vary}`,
-      )
-      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvSwatchUv = swatchUv;\nvPhotoFade = photoFade;");
-    const cloth = "texture2D( swatchMap, vSwatchUv )";
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <map_pars_fragment>", `#include <map_pars_fragment>\nuniform sampler2D swatchMap;\n${vary}`)
-      .replace(
-        "#include <map_fragment>",
-        `#ifdef USE_MAP\n\tdiffuseColor *= mix( texture2D( map, vMapUv ), ${cloth}, vPhotoFade );\n#endif`,
-      )
-      .replace(
+      .replace("#include <uv_pars_vertex>", `#include <uv_pars_vertex>\n${vPars}`)
+      .replace("#include <uv_vertex>", `#include <uv_vertex>\n${vMain}`);
+    let frag = shader.fragmentShader
+      .replace("#include <map_pars_fragment>", `#include <map_pars_fragment>\n${fPars}`)
+      .replace("#include <map_fragment>", mapChunk)
+      .replace("#include <normal_fragment_maps>", normalChunk);
+    if (swatch)
+      frag = frag.replace(
         "#include <lights_physical_fragment>",
         THREE.ShaderChunk.lights_physical_fragment.replace(
           "texture2D( sheenColorMap, vSheenColorMapUv ).rgb",
-          `mix( texture2D( sheenColorMap, vSheenColorMapUv ).rgb, ${cloth}.rgb, vPhotoFade )`,
+          "mix( texture2D( sheenColorMap, vSheenColorMapUv ).rgb, texture2D( swatchMap, vSwatchUv ).rgb, vPhotoFade )",
         ),
       );
+    shader.fragmentShader = frag;
   };
-  mat.customProgramCacheKey = () => "blend-swatch";
+  mat.customProgramCacheKey = () => `cloth-${swatch ? 1 : 0}-${cloth ? 1 : 0}`;
 }
+
+/** 表面の凹凸の強さ（素材の bump に掛ける） */
+const BUMP = 0.12;
 
 function geometryOf(
   pos: Float32Array,
@@ -1219,7 +1296,13 @@ export function buildGarment(
       shoeRoom: fig.shoeRoom,
     },
     layers,
+    paint.cloth && { spec: paint.cloth, seed: paint.seed ?? 1, pleats: paint.pleats },
   )) {
+    // しわの陰・リブの値がない形（えり）は 0 にしておく（属性がないと、描くときの値が決まらない）
+    const geo = piece.geometry;
+    const count = geo.getAttribute("position").count;
+    for (const name of ["crease", "ridge", "rib"])
+      if (!geo.getAttribute(name)) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count), 1));
     // 材質は 0: 前（写真1枚）、1: 背中・パンツなど（生地の見本）、2: 袖（袖の見本）
     const mesh = new THREE.Mesh(piece.geometry, [
       fabric(paint, piece.body),

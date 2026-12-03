@@ -2,7 +2,7 @@
 // 両方からこのファイルを読み、形がずれないようにする。
 import { z } from "zod";
 import { FITS } from "../domain/profile";
-import { CATEGORIES, COLOR_NAMES, FORMALITIES, PATTERNS, PURPOSES, SEASONS } from "../domain/types";
+import { CATEGORIES, COLOR_NAMES, FABRICS, FORMALITIES, PATTERNS, PURPOSES, SEASONS } from "../domain/types";
 
 export const categorySchema = z.enum(CATEGORIES);
 export const colorSchema = z.enum(COLOR_NAMES);
@@ -15,6 +15,7 @@ export const garmentInfoSchema = z.object({
   color: colorSchema,
   pattern: patternSchema.optional(),
   subColor: colorSchema.optional(),
+  material: z.enum(FABRICS).optional(),
   seasons: z.array(z.enum(SEASONS)).max(4),
   formality: z.enum(FORMALITIES),
   warmth: z.union([z.literal(1), z.literal(2), z.literal(3)]),
