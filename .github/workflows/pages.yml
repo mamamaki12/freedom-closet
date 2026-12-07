@@ -29,7 +29,7 @@ jobs:
       - run: npm ci
       # Pages はリポジトリ名のパスの下で配信されるので、その分を base に入れる
       - run: npm run build -- --base=/${{ github.event.repository.name }}/
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         with:
           enablement: true
       - uses: actions/upload-pages-artifact@v3
