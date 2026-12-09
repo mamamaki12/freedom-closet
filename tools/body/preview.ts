@@ -26,6 +26,7 @@ interface Item {
     subType: string;
     color: Garment["color"];
     photo: string;
+    material?: Garment["material"];
   }[];
   angle?: number;
   /** 体型への変形をする（写真から作った体型のつもりで）。省略すると身長・体重だけの標準体型 */
@@ -35,7 +36,7 @@ interface Item {
   /** 模様を貼らず、面の材質ごとに色を塗る（形と貼り分けの確認用。0: 前、1: 背中など、2: 袖） */
   flat?: boolean;
   /** 材質を一部だけ変えて描く（見え方の原因を探す用） */
-  tweak?: { sheen?: number; noMap?: boolean; roughness?: number; sheenFromMap?: boolean; sheenRoughness?: number };
+  tweak?: { sheen?: number; noMap?: boolean; roughness?: number; sheenFromMap?: boolean; sheenRoughness?: number; specular?: number; env?: number };
   width?: number;
   height?: number;
   /** 一部を大きく見る（at を画面の中心に、scale 倍に） */
@@ -63,6 +64,7 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
       category: it.category,
       subType: it.subType,
       color: it.color,
+      material: it.material,
       seasons: [],
       formality: 2,
       warmth: 2,
@@ -92,6 +94,7 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
         profile,
         { warp: !!it.warp, shoeModel: !it.oldShoes },
       );
+      (window as unknown as { lastScene: THREE.Object3D }).lastScene = scene;
       if (it.noShadow)
         scene.traverse(
           (o) => ((o as { castShadow?: boolean }).castShadow = false),
@@ -120,9 +123,13 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
             if (tw.sheen !== undefined) mat.sheen = tw.sheen;
             if (tw.roughness !== undefined) mat.roughness = tw.roughness;
             if (tw.sheenRoughness !== undefined) mat.sheenRoughness = tw.sheenRoughness;
+            if (tw.specular !== undefined) mat.specularIntensity = tw.specular;
+            if (tw.env !== undefined) mat.envMapIntensity = tw.env;
             if (tw.sheenFromMap) mat.sheenColorMap = mat.map;
             if (tw.noMap) {
               mat.map = null;
+              mat.sheenColorMap = null;
+              mat.sheenColor.set("#9a9a9a");
               mat.color.set("#9a9a9a");
             }
             mat.needsUpdate = true;
@@ -209,4 +216,52 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
     ctx.fillText(`tile ${t.tile?.map((v) => v.toFixed(2)).join("×") ?? "-"}`, i * W + 2, 406);
   }
   return sheet.toDataURL("image/png");
+};
+
+/**
+ * 回したときの服の揺れを、こま送りの画像にする（動画にして確かめる用）。
+ * angle(t) は t 秒のときに見る向き。体が逆に回ったとみなして揺れ（sway.ts）をすすめる
+ */
+(
+  window as unknown as {
+    animate: (it: Item, opts: { fps: number; seconds: number; keys: [number, number][]; noSway?: boolean }) => Promise<string[]>;
+  }
+).animate = async (it, { fps, seconds, keys, noSway }) => {
+  const profile = it.profile ?? {};
+  const scene = await buildScene(defaultScan(profile), await garments(it.items), bodyShape(profile).scale, profile, {
+    shoeModel: true,
+  });
+  const sway = scene.userData.sway as import("../../src/body/sway").Sway;
+  // keys は [秒, 向き] の並び。あいだは、ゆっくり動き出してゆっくり止まる
+  const angle = (t: number) => {
+    for (let k = 0; k + 1 < keys.length; k++) {
+      const [t0, a0] = keys[k];
+      const [t1, a1] = keys[k + 1];
+      if (t <= t1) {
+        const u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+        return a0 + (a1 - a0) * u * u * (3 - 2 * u);
+      }
+    }
+    return keys[keys.length - 1][1];
+  };
+  const out: string[] = [];
+  const dt = 1 / fps;
+  for (let i = 0; i < Math.round(seconds * fps); i++) {
+    const t = i * dt;
+    // 1こまのあいだを細かく区切って、揺れをすすめる
+    for (let k = 0; k < (noSway ? 0 : 4); k++) {
+      const s = t + (k * dt) / 4;
+      sway.step(dt / 4, -(angle(s + dt / 4) - angle(s)) / (dt / 4));
+    }
+    const url = await snapshot(scene, it.width ?? 360, it.height ?? 640, angle(t + dt));
+    const b = await (await fetch(url)).blob();
+    out.push(
+      await new Promise<string>((res) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result as string);
+        r.readAsDataURL(b);
+      }),
+    );
+  }
+  return out;
 };
