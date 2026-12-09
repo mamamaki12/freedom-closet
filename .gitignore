@@ -4,3 +4,11 @@ dist
 .env.local
 *.log
 tools/body/.cache
+
+# 規格の最小セット（My海馬 20_開発/アプリ開発の規格.md）
+.env.*
+!.env.example
+.next/
+build/
+.DS_Store
+.vercel/
