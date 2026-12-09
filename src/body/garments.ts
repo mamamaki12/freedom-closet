@@ -1111,7 +1111,10 @@ function upperPiece(
     // 半袖は袖口に向かって腕から少し離れる（本物の袖のように、袖口が腕にはりつかない）
     ease: (i) =>
       isArm(i)
-        ? opts.ease * 0.85 + (sleeve < 0.5 && sleeve > 0.1 ? 0.007 * smooth((aux.armK[i] - 0.02) / Math.max(0.05, sleeve - 0.02)) : 0)
+        ? opts.ease * 0.9 +
+          (sleeve < 0.5 && sleeve > 0.1
+            ? 0.007 * smooth((aux.armK[i] - 0.02) / Math.max(0.05, sleeve - 0.02))
+            : 0.003 * smooth(aux.armK[i] / 0.6))
         : opts.ease,
     // 腕か（骨の重み）・前か（胴の軸より前）・左か。袖は左右で別に測る。
     // 背中は写真の裏返しではなく生地の見本にする（前のプリントやボタンが背中に出ないように）
@@ -1149,8 +1152,8 @@ function upperPiece(
             verts.filter((i) => pos[i * 3 + 1] < m.chestY + 0.02),
             axis,
             m.chestY - 0.03,
-            // 胸から下は、まっすぐ垂れる。ゆとりの小さい服（Tシャツ・シャツ）は脇がウエストへ少し寄る（箱のように見えないように）
-            opts.ease < 0.015 ? 0.95 : 0.985,
+            // 胸から下は、ウエストのくびれを拾わず、まっすぐ垂れる
+            0.985,
             0.002,
           );
         }
@@ -1168,12 +1171,12 @@ function upperPiece(
         kind: "upper",
         hemY: opts.hemY,
         sleeve,
-        loose: clamp(opts.ease / 0.011, 0.8, 1.5),
+        loose: clamp(opts.ease / 0.016, 0.8, 1.5),
         quilt: opts.puffy,
         hemRib: !!ctx.cloth.spec.rib && !opts.continues,
         cuffRib: !!ctx.cloth.spec.rib,
         // アウターより内に着る服（ゆとりが小さい）は、袖のしわをアウターの袖とのすき間（約 5mm）より浅く
-        armCap: opts.ease < 0.015 ? 0.0035 : undefined,
+        armCap: opts.ease < 0.024 ? 0.0035 : undefined,
         swing: swingOf(m.waistY + 0.01, opts.swingHem ?? opts.hemY, true),
         // 下半分は上半分の上に重なって、スカートの型の上のはしから見えるので、そこでしわを 0 に
         seamY: opts.continues ? skirtTop(fit) : undefined,
@@ -1269,7 +1272,7 @@ function skirtPiece(
         kind: "skirt",
         hemY: opts.hemY,
         flare: opts.flare,
-        loose: clamp(opts.ease / 0.011, 0.8, 1.5),
+        loose: clamp(opts.ease / 0.016, 0.8, 1.5),
         pleats: ctx.cloth.pleats && !opts.continues,
         quilt: opts.puffy,
         seamY: opts.continues ? skirtTop(fit) : undefined,
@@ -1494,7 +1497,8 @@ export function garmentPieces(
       return upperPiece(ctx, {
         hemY,
         sleeve: sleeveLen(shape.sleeve),
-        ease: 0.011,
+        // 体とのすき間。たいていの服は体より 1.5cm ほど大きく、厚手のニット・スウェットはさらにゆったり
+        ease: 0.016 + (ctx.cloth ? clamp(ctx.cloth.spec.thick - 0.002, 0, 0.003) * 2 : 0),
         neck,
         neckline: NECKLINE.top[neck] ?? NECKLINE.top.default,
         drape: true,
@@ -1503,7 +1507,7 @@ export function garmentPieces(
       });
     }
     case "outer": {
-      const ease = shape.puffy ? 0.026 : 0.017;
+      const ease = shape.puffy ? 0.034 : 0.026;
       // ベストは袖なし（袖ぐりまで）
       const sleeve = shape.sleeve === "none" ? sleeveLen("none") : 0.97;
       const neck = shape.neck ?? "stand";
@@ -1566,7 +1570,7 @@ export function garmentPieces(
       const upper = upperPiece(ctx, {
         hemY: upperHem,
         sleeve: sleeveLen(shape.sleeve),
-        ease: 0.008,
+        ease: 0.013,
         neck,
         neckline: NECKLINE.dress[neck] ?? NECKLINE.dress.default,
         drape: true,
@@ -1579,7 +1583,7 @@ export function garmentPieces(
         ...upper,
         skirtPiece(ctx, {
           hemY,
-          ease: 0.011,
+          ease: 0.015,
           // 写真ですそが広がっている（Aライン）ほど広げる。胴の 1.3 倍で今までどおり
           flare: photo.hemRatio ? clamp(0.08 + (photo.hemRatio - 1.3) * 0.2, 0.04, 0.2) : 0.08,
           photoRect: lowRect,
@@ -1596,17 +1600,17 @@ export function garmentPieces(
           : shape.length === "knee"
             ? m.crotchY - 0.22
             : m.crotchY - 0.4;
-      const piece = skirtPiece(ctx, { hemY, ease: 0.006, flare: 0.08, fade: TOP_FADE });
+      const piece = skirtPiece(ctx, { hemY, ease: 0.01, flare: 0.08, fade: TOP_FADE });
       return piece ? [piece] : [];
     }
     case "pants": {
       const to = shape.length === "short" ? 0.28 : 0.985;
       const base =
         shape.width === "wide"
-          ? (t: number) => 0.01 + t * 0.014
+          ? (t: number) => 0.014 + t * 0.014
           : shape.width === "slim"
-            ? () => 0.004
-            : (t: number) => 0.006 + t * 0.004;
+            ? () => 0.006
+            : (t: number) => 0.011 + t * 0.004;
       // 長いパンツは、すそを少し広げて靴の履き口にかぶせる（靴の上に布が乗るように）
       const ease =
         to > 0.9
