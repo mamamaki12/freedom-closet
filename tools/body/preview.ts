@@ -128,6 +128,8 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
             if (tw.sheenFromMap) mat.sheenColorMap = mat.map;
             if (tw.noMap) {
               mat.map = null;
+              mat.sheenColorMap = null;
+              mat.sheenColor.set("#9a9a9a");
               mat.color.set("#9a9a9a");
             }
             mat.needsUpdate = true;

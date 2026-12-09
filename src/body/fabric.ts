@@ -61,7 +61,7 @@ export const FABRIC_SPECS: Record<Fabric, FabricSpec> = {
   },
   // ニット・セーター：太い編み目。ふんわり毛羽立って、ふちにやわらかい光
   knit: {
-    roughness: 1, sheen: 1, sheenRoughness: 0.4, specular: 0.1,
+    roughness: 1, sheen: 0.8, sheenRoughness: 0.7, specular: 0.06,
     weave: "knit", weaveSize: [mm(46), mm(40)], bump: 1.4, heather: 0.12,
     fold: mm(10), stiff: 0.3, thick: mm(4), rib: true, crease: 0.45,
   },

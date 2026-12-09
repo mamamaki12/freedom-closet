@@ -413,7 +413,7 @@ function evenLight(ctx: CanvasRenderingContext2D, W: number, H: number, strength
       if (mid) {
         const md = Math.max(1, mid[y * W + x]);
         const dev = Math.abs(md / Math.max(1, l) - 1);
-        const w2 = wrinkle * (1 - Math.min(1, Math.max(0, (dev - 0.25) / 0.15)));
+        const w2 = wrinkle * (1 - Math.min(1, Math.max(0, (dev - 0.45) / 0.3)));
         k *= (l / md) ** w2;
       }
       const i = (y * W + x) * 4;

@@ -314,7 +314,8 @@ function foldField(o: DrapeOpts): {
   // ---- 胴（上半身の服）：たてに垂れるひだ ----
   const torso: Hang[] = [];
   if (o.kind === "upper") {
-    const n = Math.round(lerp(13, 8, stiff));
+    // 本数は少なめで、幅の広いゆるやかなひだ（細いひだが並ぶと、カーテンや段ボールのように硬く見える）
+    const n = Math.round(lerp(9, 6, stiff));
     for (let i = 0; i < n; i++) {
       const a = ((i + R(-0.3, 0.3)) / n) * TAU - Math.PI;
       // 横（脇）は脇の下から、前は胸の下から、後ろは肩甲骨の下から
@@ -324,9 +325,9 @@ function foldField(o: DrapeOpts): {
       torso.push({
         a,
         y0,
-        grow: R(0.08, 0.16),
-        w: lerp(0.008, 0.013, stiff) * R(0.75, 1.25),
-        spread: 0.02,
+        grow: R(0.12, 0.22),
+        w: lerp(0.013, 0.018, stiff) * R(0.75, 1.25),
+        spread: 0.06,
         amp: A * R(0.5, 1.1) * (front ? 0.85 : 1),
         drift: R(-0.8, 0.8),
       });
@@ -619,9 +620,24 @@ export function drape(
     crease[i] = clamp(v, 0, 1);
     ridge[i] = clamp(-v * 0.7 + disp[i] / Math.max(1e-5, o.spec.fold) * 0.5, 0, 1);
   }
+  // 面の向き：もとの面の細かいでこぼこ（体に沿わせたときの段・すじ）は、ならした面の向きで隠し、
+  // しわで変わった向きだけを足す（でこぼこが光の当たり方で段やたての筋に見えないように）
+  const base = weldedNormals(m.pos, m.groups);
+  const even = weldedNormals(evenOut(m.pos, id, W, m.groups, 6), m.groups);
+  const bent = weldedNormals(pos, m.groups);
+  const nrm = new Array<number>(n * 3);
+  for (let i = 0; i < n; i++) {
+    let x = even[i * 3] + bent[i * 3] - base[i * 3];
+    let y = even[i * 3 + 1] + bent[i * 3 + 1] - base[i * 3 + 1];
+    let z = even[i * 3 + 2] + bent[i * 3 + 2] - base[i * 3 + 2];
+    const l = Math.hypot(x, y, z) || 1;
+    nrm[i * 3] = x / l;
+    nrm[i * 3 + 1] = y / l;
+    nrm[i * 3 + 2] = z / l;
+  }
   let out: ClothMesh = {
     pos,
-    nrm: Array.from(weldedNormals(pos, m.groups)),
+    nrm,
     attrs: [
       ...m.attrs,
       { name: "crease", size: 1, data: crease },
@@ -632,6 +648,55 @@ export function drape(
     groups: m.groups,
   };
   if (o.spec.thick > 0) out = hems(out, o.spec.thick, opts.skipHem ?? (() => false));
+  return out;
+}
+
+/** 面を少しならした位置（となりの点の平均へ半分ずつ寄せる、を times 回）。ふちの点は動かさない（すその向きが変わらないように） */
+function evenOut(pos: ArrayLike<number>, id: Int32Array, W: number, groups: number[][], times: number): Float32Array {
+  let cur = new Float64Array(W * 3);
+  for (let i = 0; i < id.length; i++) for (let k = 0; k < 3; k++) cur[id[i] * 3 + k] = pos[i * 3 + k];
+  const edges: number[] = [];
+  for (const tri of groups)
+    for (let f = 0; f < tri.length; f += 3)
+      for (let e = 0; e < 3; e++) {
+        const a = id[tri[f + e]];
+        const b = id[tri[f + ((e + 1) % 3)]];
+        if (a !== b) edges.push(a, b);
+      }
+  const use = new Map<number, number>();
+  for (let j = 0; j < edges.length; j += 2) {
+    const a = edges[j];
+    const b = edges[j + 1];
+    const k = a < b ? a * W + b : b * W + a;
+    use.set(k, (use.get(k) ?? 0) + 1);
+  }
+  const fixed = new Uint8Array(W);
+  for (const [k, c] of use)
+    if (c === 1) {
+      fixed[Math.floor(k / W)] = 1;
+      fixed[k % W] = 1;
+    }
+  for (let t = 0; t < times; t++) {
+    const sum = new Float64Array(W * 3);
+    const cnt = new Float64Array(W);
+    for (let j = 0; j < edges.length; j += 2) {
+      const a = edges[j];
+      const b = edges[j + 1];
+      for (let k = 0; k < 3; k++) {
+        sum[a * 3 + k] += cur[b * 3 + k];
+        sum[b * 3 + k] += cur[a * 3 + k];
+      }
+      cnt[a]++;
+      cnt[b]++;
+    }
+    const next = new Float64Array(W * 3);
+    for (let w = 0; w < W; w++)
+      for (let k = 0; k < 3; k++)
+        next[w * 3 + k] = cnt[w] && !fixed[w] ? cur[w * 3 + k] * 0.5 + (sum[w * 3 + k] / cnt[w]) * 0.5 : cur[w * 3 + k];
+    cur = next;
+  }
+  const out = new Float32Array(id.length * 3);
+  for (let i = 0; i < id.length; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = cur[id[i] * 3 + k];
   return out;
 }
 
