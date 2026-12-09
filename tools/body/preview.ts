@@ -215,3 +215,51 @@ async function garments(items: Item["items"] = []): Promise<Garment[]> {
   }
   return sheet.toDataURL("image/png");
 };
+
+/**
+ * 回したときの服の揺れを、こま送りの画像にする（動画にして確かめる用）。
+ * angle(t) は t 秒のときに見る向き。体が逆に回ったとみなして揺れ（sway.ts）をすすめる
+ */
+(
+  window as unknown as {
+    animate: (it: Item, opts: { fps: number; seconds: number; keys: [number, number][]; noSway?: boolean }) => Promise<string[]>;
+  }
+).animate = async (it, { fps, seconds, keys, noSway }) => {
+  const profile = it.profile ?? {};
+  const scene = await buildScene(defaultScan(profile), await garments(it.items), bodyShape(profile).scale, profile, {
+    shoeModel: true,
+  });
+  const sway = scene.userData.sway as import("../../src/body/sway").Sway;
+  // keys は [秒, 向き] の並び。あいだは、ゆっくり動き出してゆっくり止まる
+  const angle = (t: number) => {
+    for (let k = 0; k + 1 < keys.length; k++) {
+      const [t0, a0] = keys[k];
+      const [t1, a1] = keys[k + 1];
+      if (t <= t1) {
+        const u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+        return a0 + (a1 - a0) * u * u * (3 - 2 * u);
+      }
+    }
+    return keys[keys.length - 1][1];
+  };
+  const out: string[] = [];
+  const dt = 1 / fps;
+  for (let i = 0; i < Math.round(seconds * fps); i++) {
+    const t = i * dt;
+    // 1こまのあいだを細かく区切って、揺れをすすめる
+    for (let k = 0; k < (noSway ? 0 : 4); k++) {
+      const s = t + (k * dt) / 4;
+      sway.step(dt / 4, -(angle(s + dt / 4) - angle(s)) / (dt / 4));
+    }
+    const url = await snapshot(scene, it.width ?? 360, it.height ?? 640, angle(t + dt));
+    const b = await (await fetch(url)).blob();
+    out.push(
+      await new Promise<string>((res) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result as string);
+        r.readAsDataURL(b);
+      }),
+    );
+  }
+  return out;
+};

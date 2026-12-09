@@ -6,6 +6,7 @@ import type { Profile } from "../domain/profile";
 import { garmentPieces, Layers, underwear, type ShoeRoom, type SwatchMatch, type UvMode } from "./garments";
 import type { FabricSpec } from "./fabric";
 import { weaveTexture } from "./weave";
+import type { Sway, SwayUniform } from "./sway";
 import { fitHuman, loadHuman, type Fitted, type Human, type V3 } from "./human";
 import { fitShoe, shoeLift, shoeMaterial, type ShoeAsset, type ShoeLook, type ShoeModel } from "./shoe";
 import type { BodyScan } from "./types";
@@ -65,6 +66,8 @@ export interface Paint {
   swatchMatch?: SwatchMatch;
   /** 素材（光り方・表面の凹凸・しわの付け方）。なければ前と同じ見え方で、しわも付けない */
   cloth?: FabricSpec;
+  /** 写真の服のすその広がり（すその幅 ÷ 基準の幅。render3d.ts の hemRatio） */
+  hemRatio?: number;
   /** 服ごとのしわの形を決める乱数の種 */
   seed?: number;
   /** プリーツスカート */
@@ -87,6 +90,7 @@ const UNDER = new THREE.MeshStandardMaterial({
 export function fabric(
   paint: Paint,
   kind: UvMode | "sleeve",
+  sway?: SwayUniform,
 ): THREE.MeshPhysicalMaterial {
   const base =
     kind === "whole"
@@ -128,6 +132,7 @@ export function fabric(
   clothShader(mat, {
     swatch: kind === "whole" && map && paint.swatch ? tiled(paint.swatch) : undefined,
     cloth: c,
+    sway,
   });
   return mat;
 }
@@ -141,10 +146,14 @@ export function fabric(
  *   糸の色のむら・デニムの白い横糸・しわの谷の陰（頂点の crease）・山の色落ち（ridge）を色に入れる。
  *   頂点の rib が 1 のところ（すそ・袖口・えりのリブ）はゴム編みの模様にする
  */
-function clothShader(mat: THREE.MeshPhysicalMaterial, opts: { swatch?: THREE.Texture; cloth?: FabricSpec }) {
-  const { swatch, cloth } = opts;
-  if (!swatch && !cloth) return;
+function clothShader(
+  mat: THREE.MeshPhysicalMaterial,
+  opts: { swatch?: THREE.Texture; cloth?: FabricSpec; sway?: SwayUniform },
+) {
+  const { swatch, cloth, sway } = opts;
+  if (!swatch && !cloth && !sway) return;
   mat.onBeforeCompile = (shader) => {
+    if (sway) swayVertex(shader, sway);
     let vPars = "";
     let vMain = "";
     let fPars = "";
@@ -221,7 +230,62 @@ diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
       );
     shader.fragmentShader = frag;
   };
-  mat.customProgramCacheKey = () => `cloth-${swatch ? 1 : 0}-${cloth ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `cloth-${swatch ? 1 : 0}-${cloth ? 1 : 0}-${sway ? 1 : 0}`;
+}
+
+/**
+ * 揺れ（sway.ts）で頂点を動かす。頂点の swing 属性（ひねれと広がりの重み・胴の軸の前後の位置・波打ちの重み）に
+ * ばねの値を掛ける。ひねれは胴の軸のまわりに回し、広がりは軸から外へ。波打ちは面の向きに、外側へだけ出す
+ * （内側に入ると、中の服や脚に入るため）。布の模様（vClothPos）は動かす前の位置のままにして、布に張り付いて動かす
+ */
+function swayVertex(shader: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }, sway: SwayUniform) {
+  shader.uniforms.swayK = sway;
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      "#include <common>",
+      `#include <common>
+attribute vec3 swing;
+uniform vec4 swayK;
+vec3 swayRot( vec3 v, float a ) {
+\tfloat s = sin( a ), c = cos( a );
+\treturn vec3( c * v.x + s * v.z, v.y, - s * v.x + c * v.z );
+}
+vec3 swayPos( vec3 p, vec3 n ) {
+\tvec3 q = p;
+\tif ( swing.x > 0.0 ) {
+\t\tvec3 d = vec3( q.x, 0.0, q.z - swing.y );
+\t\tfloat r = length( d.xz );
+\t\td = swayRot( d, swayK.x * swing.x );
+\t\td.xz *= ( r + swayK.y * swing.x ) / max( r, 1e-4 );
+\t\tq.x = d.x;
+\t\tq.z = d.z + swing.y;
+\t\tq.y += swayK.y * swing.x * 0.5;
+\t}
+\tif ( swing.z > 0.0 ) {
+\t\tfloat ang = atan( p.x, p.z - swing.y );
+\t\tfloat wave = sin( ang * 7.0 + p.y * 24.0 - swayK.w * 2.6 ) * 0.6 + sin( ang * 11.0 - p.y * 17.0 + swayK.w * 1.7 ) * 0.4;
+\t\tq += swayRot( n, swayK.x * swing.x ) * swayK.z * swing.z * ( 0.5 + 0.5 * wave );
+\t}
+\treturn q;
+}`,
+    )
+    .replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\ntransformed = swayPos( transformed, normal );",
+    );
+  if (shader.vertexShader.includes("#include <beginnormal_vertex>"))
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <beginnormal_vertex>",
+      "#include <beginnormal_vertex>\nobjectNormal = swayRot( objectNormal, swayK.x * swing.x );",
+    );
+}
+
+/** 揺れる服の影（影を作るときにも同じように動かす） */
+function swayDepth(sway: SwayUniform): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => swayVertex(shader, sway);
+  m.customProgramCacheKey = () => "sway-depth";
+  return m;
 }
 
 /** 表面の凹凸の強さ（素材の bump に掛ける） */
@@ -1281,9 +1345,12 @@ export function buildGarment(
   shape: LookShape,
   paint: Paint,
   layers?: Layers,
+  sway?: Sway,
 ): THREE.Group {
   if (shape.kind === "shoes") return buildShoes(fig, shape, paint);
   const g = new THREE.Group();
+  // 回したときに揺れる（素材ごとのばね。sway.ts）
+  const u = sway && paint.cloth ? sway.add(paint.cloth) : undefined;
   for (const piece of garmentPieces(
     fig.human,
     fig.fit,
@@ -1294,6 +1361,7 @@ export function buildGarment(
       sleeveTile: paint.sleeveTile ?? paint.tile,
       swatchMatch: paint.swatchMatch,
       shoeRoom: fig.shoeRoom,
+      hemRatio: paint.hemRatio,
     },
     layers,
     paint.cloth && { spec: paint.cloth, seed: paint.seed ?? 1, pleats: paint.pleats },
@@ -1303,13 +1371,15 @@ export function buildGarment(
     const count = geo.getAttribute("position").count;
     for (const name of ["crease", "ridge", "rib"])
       if (!geo.getAttribute(name)) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count), 1));
+    if (!geo.getAttribute("swing")) geo.setAttribute("swing", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     // 材質は 0: 前（写真1枚）、1: 背中・パンツなど（生地の見本）、2: 袖（袖の見本）
     const mesh = new THREE.Mesh(piece.geometry, [
-      fabric(paint, piece.body),
-      fabric(paint, "swatch"),
-      fabric(paint, "sleeve"),
+      fabric(paint, piece.body, u),
+      fabric(paint, "swatch", u),
+      fabric(paint, "sleeve", u),
     ]);
     mesh.castShadow = true;
+    if (u) mesh.customDepthMaterial = swayDepth(u);
     g.add(mesh);
   }
   return g;

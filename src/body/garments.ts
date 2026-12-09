@@ -1075,6 +1075,8 @@ function upperPiece(
     swatchBody?: boolean;
     /** すその下に別の布（コート・ワンピースの下半分）が続く。すそに厚みやリブを付けない */
     continues?: boolean;
+    /** 下半分まで含めた服全体のすその高さ（揺れの重みを上下でそろえる） */
+    swingHem?: number;
   },
 ): Piece[] {
   const { human, fit, m } = ctx;
@@ -1171,6 +1173,7 @@ function upperPiece(
         cuffRib: !!ctx.cloth.spec.rib,
         // アウターより内に着る服（ゆとりが小さい）は、袖のしわをアウターの袖とのすき間（約 5mm）より浅く
         armCap: opts.ease < 0.015 ? 0.0035 : undefined,
+        swing: swingOf(m.waistY + 0.01, opts.swingHem ?? opts.hemY, true),
         // 下半分は上半分の上に重なって、スカートの型の上のはしから見えるので、そこでしわを 0 に
         seamY: opts.continues ? skirtTop(fit) : undefined,
       },
@@ -1208,6 +1211,14 @@ function upperPiece(
     out.push({ geometry: collar, body: "swatch" });
   }
   return out;
+}
+
+/**
+ * 動かしたときの揺れの重み（drape.ts の swing）。top から hem まで。
+ * 短い服（トップス）は、すそが体に近いのであまり揺れない（長さ 35cm で最大）
+ */
+function swingOf(top: number, hem: number, twist: boolean) {
+  return { top, hem, twist, gain: clamp((top - hem) / 0.21, 0.25, 1) };
 }
 
 /** スカートの型の上のはし（コート・ワンピースの上下の継ぎ目。下半分はここから上半分に重なる） */
@@ -1261,6 +1272,7 @@ function skirtPiece(
         pleats: ctx.cloth.pleats && !opts.continues,
         quilt: opts.puffy,
         seamY: opts.continues ? skirtTop(fit) : undefined,
+        swing: swingOf(opts.continues ? m.waistY + 0.01 : m.hipY, opts.hemY, true),
       },
       // スカートのメッシュは粗いので2回細かくする
       levels: 2,
@@ -1372,6 +1384,10 @@ function pantsPiece(
         legTo: opts.to,
         width: opts.width,
         centerCrease: ctx.cloth.spec.weave === "fineTwill" && ctx.cloth.spec.stiff >= 0.55 && ctx.cloth.spec.roughness < 0.8,
+        swing: {
+          ...swingOf((m.crotchY + m.ankleY) / 2, m.crotchY - opts.to * (m.crotchY - m.ankleY), false),
+          gain: opts.width === "wide" ? 1 : opts.width === "regular" ? 0.6 : 0.3,
+        },
       },
     },
   };
@@ -1417,6 +1433,8 @@ export function garmentPieces(
     swatchMatch?: SwatchMatch;
     /** はいているブーツの筒の外側（パンツのすそをかぶせる） */
     shoeRoom?: ShoeRoom;
+    /** 写真の服のすその広がり（すその幅 ÷ 基準の幅）。ワンピースの広がりに使う */
+    hemRatio?: number;
   } = {},
   layers?: Layers,
   cloth?: GarmentCloth,
@@ -1484,7 +1502,7 @@ export function garmentPieces(
       });
     }
     case "outer": {
-      const ease = shape.puffy ? 0.032 : 0.017;
+      const ease = shape.puffy ? 0.026 : 0.017;
       // ベストは袖なし（袖ぐりまで）
       const sleeve = shape.sleeve === "none" ? sleeveLen("none") : 0.97;
       const neck = shape.neck ?? "stand";
@@ -1521,6 +1539,7 @@ export function garmentPieces(
             photoRect: upRect,
             fade: OUTER_FADE,
             continues: true,
+            swingHem: hemY,
           }),
         );
         pieces.push(
@@ -1553,13 +1572,15 @@ export function garmentPieces(
         photoRect: upRect,
         fade: TOP_FADE,
         continues: true,
+        swingHem: hemY,
       });
       return [
         ...upper,
         skirtPiece(ctx, {
           hemY,
           ease: 0.011,
-          flare: 0.08,
+          // 写真ですそが広がっている（Aライン）ほど広げる。胴の 1.3 倍で今までどおり
+          flare: photo.hemRatio ? clamp(0.08 + (photo.hemRatio - 1.3) * 0.2, 0.04, 0.2) : 0.08,
           photoRect: lowRect,
           fade: TOP_FADE,
           plane: upper[0]?.geometry.userData.swatchPlane,
@@ -1596,8 +1617,8 @@ export function garmentPieces(
       const piece = pantsPiece(ctx, {
         to,
         ease,
-        drape:
-          shape.width === "wide" ? 0.97 : shape.width === "regular" ? 0.9 : 0,
+        // すそが太ももからどれだけ細くなるか（ふつうの太さは、すそに向かって少し細くなる）
+        drape: shape.width === "wide" ? 0.97 : shape.width === "regular" ? 0.62 : 0,
         room: to > 0.9 ? photo.shoeRoom : undefined,
         width: shape.width,
       });

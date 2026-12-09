@@ -193,6 +193,12 @@ export interface DrapeOpts {
   armCap?: number;
   /** 上下2枚に分かれる服（コート・ワンピース）の継ぎ目の高さ。継ぎ目のところではしわを 0 にして、2枚の面をそろえる */
   seamY?: number;
+  /**
+   * 動かしたときの揺れ（sway.ts）の重み。top から服全体のすそ hem に向かって大きくなる。
+   * twist は胴のまわりのひねれと広がり（スカート・コート・ワンピース・トップスの胴）、
+   * パンツは脚のまわりでひねると脚に入るので、すその波打ちだけ
+   */
+  swing?: { top: number; hem: number; gain: number; twist: boolean };
 }
 
 /** 輪のしわ（腕や脚のまわり）：長さ c のところを、まわりの角度で少し傾けて1周（または一部）する山 */
@@ -464,7 +470,7 @@ function foldField(o: DrapeOpts): {
           // すそに近いほど少し深く。下に続く服は、継ぎ目に向かって 0 に（下の面と段にならないように）
           if (o.seamY !== undefined) t *= smooth((y - o.seamY - 0.005) / 0.05);
           else t *= 1 + 0.4 * smooth((o.hemY + 0.06 - y) / 0.06);
-          if (o.quilt) t = t * 0.35 + quilt(y - o.hemY, 0.047) * A * 0.75;
+          if (o.quilt) t = t * 0.35 + quilt(y - o.hemY, 0.047) * A * 0.6;
           if (o.hemRib) {
             const band = smooth((o.hemY + ribH - y) / 0.004);
             const blouse = Math.exp(-(((y - (o.hemY + ribH + 0.012)) / 0.012) ** 2));
@@ -481,7 +487,7 @@ function foldField(o: DrapeOpts): {
             const r = 0.04;
             for (const h of sleeveHang) t += hangValue(h, c.ang, -c.s, r, stiff);
           }
-          if (o.quilt) t = t * 0.35 + quilt(c.s, 0.042) * A * 0.7;
+          if (o.quilt) t = t * 0.35 + quilt(c.s, 0.042) * A * 0.55;
           if (o.cuffRib && sleeve > 0.6) {
             const end = sleeve * armLen;
             const band = smooth((c.s - (end - 0.028)) / 0.004);
@@ -521,7 +527,7 @@ function foldField(o: DrapeOpts): {
           // ひだの間が少し開いて、すそが波打つ
           for (const h of flutes) t += hangValue(h, ang, y, r, stiff) * 0.3;
         } else for (const h of flutes) t += hangValue(h, ang, y, r, stiff);
-        if (o.quilt) t = t * 0.35 + quilt(y - o.hemY, 0.047) * A * 0.75;
+        if (o.quilt) t = t * 0.35 + quilt(y - o.hemY, 0.047) * A * 0.6;
         if (o.seamY !== undefined) t *= smooth((o.seamY - 0.005 - y) / 0.04);
         d += t;
       }
@@ -567,6 +573,20 @@ export function drape(
     disp[i] = r.d;
     rib[i] = r.rib;
   }
+  // 揺れの重み：(ひねれ・広がり, 胴の軸の前後の位置, 波打ち)
+  const swing = new Array<number>(n * 3).fill(0);
+  if (o.swing) {
+    const { top, hem, gain, twist } = o.swing;
+    for (let i = 0; i < n; i++) {
+      const y = m.pos[i * 3 + 1];
+      const t = smooth((top - y) / Math.max(0.05, top - hem)) ** 1.6 * gain;
+      // 袖は揺らさない（腕の軸から外れて、腕に入るため）
+      const torso = o.kind === "upper" ? 1 - smooth(((armW?.[i] ?? 0) - 0.25) / 0.5) : 1;
+      swing[i * 3] = twist ? t * torso : 0;
+      swing[i * 3 + 1] = o.marks.torsoCz(Math.max(y, o.marks.crotchY));
+      swing[i * 3 + 2] = t * torso;
+    }
+  }
   const pos = m.pos.slice();
   for (let i = 0; i < n; i++)
     for (let k = 0; k < 3; k++) pos[i * 3 + k] += m.nrm[i * 3 + k] * disp[i];
@@ -607,6 +627,7 @@ export function drape(
       { name: "crease", size: 1, data: crease },
       { name: "ridge", size: 1, data: ridge },
       { name: "rib", size: 1, data: Array.from(rib) },
+      { name: "swing", size: 3, data: swing },
     ],
     groups: m.groups,
   };
