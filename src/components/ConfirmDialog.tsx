@@ -1,6 +1,6 @@
 // 取り消せない操作の前に出す確認。ブラウザの confirm() ではなく、アプリの見た目で出す。
 // 「やめる」を最初に選んだ状態で開き、Esc や外側の暗い所を押してもやめる。
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 export function ConfirmDialog({
   title,
@@ -45,7 +45,11 @@ export function ConfirmDialog({
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           const r = e.currentTarget.getBoundingClientRect();
-          const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+          const inside =
+            e.clientX >= r.left &&
+            e.clientX <= r.right &&
+            e.clientY >= r.top &&
+            e.clientY <= r.bottom;
           if (!inside) onCancel();
         }
       }}

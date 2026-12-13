@@ -14,21 +14,27 @@ export function weatherUrl(lat: number, lon: number): string {
   const p = new URLSearchParams({
     latitude: lat.toFixed(2),
     longitude: lon.toFixed(2),
-    current: "temperature_2m",
-    daily: "temperature_2m_max,temperature_2m_min",
-    timezone: "auto",
-    forecast_days: "1",
+    current: 'temperature_2m',
+    daily: 'temperature_2m_max,temperature_2m_min',
+    timezone: 'auto',
+    forecast_days: '1',
   });
   return `https://api.open-meteo.com/v1/forecast?${p}`;
 }
 
 /** 気温が分からないときに添える、代わりのやり方 */
-const PICK_BY_HAND = "気温は上の「寒い〜暑い」からも選べます";
+const PICK_BY_HAND = '気温は上の「寒い〜暑い」からも選べます';
 
-export async function fetchWeather(lat: number, lon: number, fetchImpl: Fetch = (...a) => fetch(...a)): Promise<Weather> {
-  const res = await fetchImpl(weatherUrl(lat, lon), { signal: AbortSignal.timeout(15_000) }).catch(() => {
-    throw new Error(`天気を取得できませんでした。通信を確かめてください。${PICK_BY_HAND}`);
-  });
+export async function fetchWeather(
+  lat: number,
+  lon: number,
+  fetchImpl: Fetch = (...a) => fetch(...a),
+): Promise<Weather> {
+  const res = await fetchImpl(weatherUrl(lat, lon), { signal: AbortSignal.timeout(15_000) }).catch(
+    () => {
+      throw new Error(`天気を取得できませんでした。通信を確かめてください。${PICK_BY_HAND}`);
+    },
+  );
   if (!res.ok) throw new Error(`天気を取得できませんでした（${res.status}）。${PICK_BY_HAND}`);
   const json = (await res.json()) as {
     current?: { temperature_2m?: number };
@@ -37,13 +43,15 @@ export async function fetchWeather(lat: number, lon: number, fetchImpl: Fetch = 
   const currentC = json.current?.temperature_2m;
   const maxC = json.daily?.temperature_2m_max?.[0];
   const minC = json.daily?.temperature_2m_min?.[0];
-  if ([currentC, maxC, minC].some((v) => typeof v !== "number")) throw new Error(`天気の形式が想定と違いました。${PICK_BY_HAND}`);
+  if ([currentC, maxC, minC].some((v) => typeof v !== 'number'))
+    throw new Error(`天気の形式が想定と違いました。${PICK_BY_HAND}`);
   return { currentC: currentC!, maxC: maxC!, minC: minC! };
 }
 
 export function currentPosition(): Promise<{ lat: number; lon: number }> {
   return new Promise((resolve, reject) => {
-    if (!("geolocation" in navigator)) return reject(new Error(`この端末では位置情報を使えません。${PICK_BY_HAND}`));
+    if (!('geolocation' in navigator))
+      return reject(new Error(`この端末では位置情報を使えません。${PICK_BY_HAND}`));
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
       (e) =>

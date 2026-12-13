@@ -3,13 +3,13 @@
 //
 // 変形のしくみ：頂点ごとに「胴・腕・脚・頭・首」のどれにどれだけ属するか（骨の重み）を持っているので、
 // 部位ごとに別の変形（胴は高さごとの幅と厚み、脚は脚の軸まわり、腕は腕の軸まわり…）をかけて、重みで混ぜる。
-import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { bodyShape } from "../domain/look";
-import type { Profile } from "../domain/profile";
-import humanUrl from "./assets/human.glb?url";
-import type { BodyScan } from "./types";
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { bodyShape } from '../domain/look';
+import type { Profile } from '../domain/profile';
+import humanUrl from './assets/human.glb?url';
+import type { BodyScan } from './types';
 
 export interface HumanMesh {
   /** 基準の体型の頂点の位置 */
@@ -37,8 +37,7 @@ export function loadHuman(): Promise<Human> {
   if (!loading) {
     loading = fetch(humanUrl)
       .then((r) => {
-        if (!r.ok)
-          throw new Error(`3Dデータを読み込めませんでした（${r.status}）`);
+        if (!r.ok) throw new Error(`3Dデータを読み込めませんでした（${r.status}）`);
         return r.arrayBuffer();
       })
       .then(parseHuman);
@@ -54,13 +53,13 @@ export function parseHuman(buffer: ArrayBuffer): Promise<Human> {
   return new Promise<Human>((resolve, reject) => {
     loader.parse(
       buffer,
-      "",
+      '',
       (gltf) => {
         try {
           gltf.scene.updateMatrixWorld(true);
           const extras = gltf.scene.userData as {
             morphs: string[];
-            landmarks: Human["landmarks"];
+            landmarks: Human['landmarks'];
           };
           const pick = (name: string): HumanMesh => {
             let mesh: THREE.Mesh | undefined;
@@ -73,10 +72,10 @@ export function parseHuman(buffer: ArrayBuffer): Promise<Human> {
           resolve({
             morphs: extras.morphs,
             landmarks: extras.landmarks,
-            body: pick("body"),
+            body: pick('body'),
             // 服を切り出すメッシュは粗いので、細かくしてから使う（えりぐりなどの切り口がなめらかになる）
-            tights: subdivide(pick("tights")),
-            skirt: subdivide(pick("skirt")),
+            tights: subdivide(pick('tights')),
+            skirt: subdivide(pick('skirt')),
           });
         } catch (e) {
           reject(e);
@@ -124,8 +123,7 @@ function decode(mesh: THREE.Mesh, nMorphs: number): HumanMesh {
     morphs.push(out);
   }
   const idx = g.index!.array;
-  const index =
-    idx instanceof Uint32Array ? new Uint32Array(idx) : new Uint16Array(idx);
+  const index = idx instanceof Uint32Array ? new Uint32Array(idx) : new Uint16Array(idx);
   return { position, parts, index, morphs };
 }
 
@@ -154,7 +152,11 @@ export function subdivide(mesh: HumanMesh): HumanMesh {
     const [a, b, c] = [idx[f], idx[f + 1], idx[f + 2]];
     const e1 = [0, 1, 2].map((k) => P[b * 3 + k] - P[a * 3 + k]);
     const e2 = [0, 1, 2].map((k) => P[c * 3 + k] - P[a * 3 + k]);
-    const fn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const fn = [
+      e1[1] * e2[2] - e1[2] * e2[1],
+      e1[2] * e2[0] - e1[0] * e2[2],
+      e1[0] * e2[1] - e1[1] * e2[0],
+    ];
     for (const v of [a, b, c]) for (let k = 0; k < 3; k++) N[same[v] * 3 + k] += fn[k];
   }
   for (let i = 0; i < n; i++) {
@@ -208,8 +210,7 @@ export function subdivide(mesh: HumanMesh): HumanMesh {
 
 export type Blend = Record<string, number>;
 
-const clamp = (v: number, lo: number, hi: number) =>
-  Math.min(hi, Math.max(lo, v));
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (t: number) => {
   t = clamp(t, 0, 1);
@@ -219,7 +220,7 @@ const smooth = (t: number) => {
 /** 性別（メンズ・レディース）と体格指数から、男女・体重の形の混ぜ具合を決める */
 export function blendFor(profile: Profile): Blend {
   const { bmi } = bodyShape(profile);
-  const f = profile.fit === "womens" ? 1 : profile.fit === "mens" ? 0 : 0.5;
+  const f = profile.fit === 'womens' ? 1 : profile.fit === 'mens' ? 0 : 0.5;
   const w = clamp(0.5 + (bmi - 21.5) * 0.05, 0, 1);
   const heavy = Math.max(0, w * 2 - 1);
   const thin = Math.max(0, 1 - w * 2);
@@ -315,10 +316,7 @@ class Bins {
   halfOuter(t: number) {
     return Math.max(
       1e-4,
-      Math.max(
-        Math.abs(this.at(this.maxX, t)),
-        Math.abs(this.at(this.minX, t)),
-      ),
+      Math.max(Math.abs(this.at(this.maxX, t)), Math.abs(this.at(this.minX, t))),
     );
   }
   cx(t: number) {
@@ -334,11 +332,7 @@ class Bins {
 
 export type V3 = [number, number, number];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const addS = (a: V3, b: V3, s: number): V3 => [
-  a[0] + b[0] * s,
-  a[1] + b[1] * s,
-  a[2] + b[2] * s,
-];
+const addS = (a: V3, b: V3, s: number): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: V3): V3 => {
   const l = len(a) || 1;
@@ -407,11 +401,7 @@ interface Measured {
 const ARM_BINS = 26;
 const ARM_MAX = 1.3;
 
-function measure(
-  pos: Float32Array,
-  parts: Float32Array,
-  lm: Record<string, number[]>,
-): Measured {
+function measure(pos: Float32Array, parts: Float32Array, lm: Record<string, number[]>): Measured {
   const n = pos.length / 3;
   const trunk = new Bins(100);
   const outer = new Bins(100);
@@ -419,14 +409,14 @@ function measure(
   const sideOf = (x: number) => (x < 0 ? 0 : 1);
   const armAxis: [ArmAxis, ArmAxis] = [
     new ArmAxis(
-      lm["upperarm01.R____head"] as V3,
-      lm["lowerarm01.R____head"] as V3,
-      lm["wrist.R____head"] as V3,
+      lm['upperarm01.R____head'] as V3,
+      lm['lowerarm01.R____head'] as V3,
+      lm['wrist.R____head'] as V3,
     ),
     new ArmAxis(
-      lm["upperarm01.L____head"] as V3,
-      lm["lowerarm01.L____head"] as V3,
-      lm["wrist.L____head"] as V3,
+      lm['upperarm01.L____head'] as V3,
+      lm['lowerarm01.L____head'] as V3,
+      lm['wrist.L____head'] as V3,
     ),
   ];
   const armSum: [Float32Array, Float32Array] = [
@@ -437,8 +427,8 @@ function measure(
     new Float32Array(ARM_BINS),
     new Float32Array(ARM_BINS),
   ];
-  const shoulderM = 1 - lm["upperarm01.L____head"][1];
-  const ankleM = 1 - (lm["foot.L____head"][1] + lm["foot.R____head"][1]) / 2;
+  const shoulderM = 1 - lm['upperarm01.L____head'][1];
+  const ankleM = 1 - (lm['foot.L____head'][1] + lm['foot.R____head'][1]) / 2;
   // 股：体の真ん中あたりで、脚のあいだのいちばん低い点
   let crotchY = Infinity;
   let headTop = -Infinity;
@@ -449,18 +439,13 @@ function measure(
   let neckHalfW = 0;
   let neckMinZ = Infinity;
   let neckMaxZ = -Infinity;
-  const neckMid = 1 - (lm["neck01____head"][1] + lm["head____head"][1]) / 2;
+  const neckMid = 1 - (lm['neck01____head'][1] + lm['head____head'][1]) / 2;
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3];
     const y = pos[i * 3 + 1];
     const z = pos[i * 3 + 2];
     const yt = 1 - y;
-    const [wT, wA, wL, wH] = [
-      parts[i * 4],
-      parts[i * 4 + 1],
-      parts[i * 4 + 2],
-      parts[i * 4 + 3],
-    ];
+    const [wT, wA, wL, wH] = [parts[i * 4], parts[i * 4 + 1], parts[i * 4 + 2], parts[i * 4 + 3]];
     const wN = Math.max(0, 1 - wT - wA - wL - wH);
     if (wH < 0.5) outer.add(yt, x, z);
     // 胴の輪郭：腕（手も）と頭を除いた、股より上のぜんぶ（腰まわりは脚の重みが強いので、部位では選ばない）
@@ -500,8 +485,7 @@ function measure(
       continue;
     }
     if (yt <= crotchM) trunk.add(yt, x, z);
-    else if (yt <= ankleM)
-      legs[sideOf(x)].add((yt - crotchM) / (ankleM - crotchM), x, z);
+    else if (yt <= ankleM) legs[sideOf(x)].add((yt - crotchM) / (ankleM - crotchM), x, z);
   }
   trunk.finish();
   outer.finish();
@@ -604,16 +588,14 @@ class YMap {
     const { xs, ys } = this;
     if (x <= xs[0]) return ys[0] + (x - xs[0]);
     for (let i = 1; i < xs.length; i++) {
-      if (x <= xs[i])
-        return lerp(ys[i - 1], ys[i], (x - xs[i - 1]) / (xs[i] - xs[i - 1]));
+      if (x <= xs[i]) return lerp(ys[i - 1], ys[i], (x - xs[i - 1]) / (xs[i] - xs[i - 1]));
     }
     return ys[ys.length - 1] + (x - xs[xs.length - 1]);
   }
   inverse(y: number) {
     const { xs, ys } = this;
     for (let i = 1; i < ys.length; i++) {
-      if (y <= ys[i])
-        return lerp(xs[i - 1], xs[i], (y - ys[i - 1]) / (ys[i] - ys[i - 1]));
+      if (y <= ys[i]) return lerp(xs[i - 1], xs[i], (y - ys[i - 1]) / (ys[i] - ys[i - 1]));
     }
     return xs[xs.length - 1];
   }
@@ -735,13 +717,7 @@ function makeWarp(
   const waistSlice = mid.reduce((a, b) => (b.width < a.width ? b : a));
   const lower = T.slice(5);
   const hipSlice = lower.reduce((a, b) => (b.width > a.width ? b : a));
-  const levels = [
-    scan.shoulder.y,
-    T[0].y,
-    waistSlice.y,
-    hipSlice.y,
-    T[T.length - 1].y,
-  ];
+  const levels = [scan.shoulder.y, T[0].y, waistSlice.y, hipSlice.y, T[T.length - 1].y];
   const ratioAt = (ys: number) => {
     const yt = ymap.inverse(ys);
     const { w, d } = torsoTarget(scan, ys);
@@ -772,12 +748,8 @@ function makeWarp(
   // 脚：太もも・ひざ・ふくらはぎ・足首の4か所で倍率を決める
   const legCurves = m.legs.map((b) => {
     const ts = [0.12, 0.43, 0.71, 1];
-    const w = new Curve(
-      ts.map((t) => [t, clamp(legTarget(scan, t).w / b.width(t), 0.75, 1.4)]),
-    );
-    const d = new Curve(
-      ts.map((t) => [t, clamp(legTarget(scan, t).d / b.depth(t), 0.75, 1.4)]),
-    );
+    const w = new Curve(ts.map((t) => [t, clamp(legTarget(scan, t).w / b.width(t), 0.75, 1.4)]));
+    const d = new Curve(ts.map((t) => [t, clamp(legTarget(scan, t).d / b.depth(t), 0.75, 1.4)]));
     return { w, d };
   });
   const leg = (p: V3): V3 => {
@@ -789,29 +761,17 @@ function makeWarp(
     const cx = b.cx(tc);
     const cz = b.cz(tc);
     // 脚の中心：股では胴の倍率に合わせ（段差を作らない）、下に行くにつれて測った脚の間隔へ
-    const xs = lerp(
-      crotchSx,
-      legX[s] / (b.cx(0.04) || legX[s]),
-      smooth(tc / 0.35),
-    );
+    const xs = lerp(crotchSx, legX[s] / (b.cx(0.04) || legX[s]), smooth(tc / 0.35));
     // 足首から下（足）は前後に伸ばさない（足の長さは脚の太さと関係ない）
     const dz = t > 1 ? 1 : legCurves[s].d.at(tc);
-    return [
-      cx * xs + (p[0] - cx) * legCurves[s].w.at(tc),
-      1 - ymap.map(yt),
-      cz + (p[2] - cz) * dz,
-    ];
+    return [cx * xs + (p[0] - cx) * legCurves[s].w.at(tc), 1 - ymap.map(yt), cz + (p[2] - cz) * dz];
   };
 
   // 頭・首
   const headCz = m.head.cz;
   const hsx = clamp(scan.head.width / (m.head.halfW * 2), 0.7, 1.4);
   const hsz = clamp(scan.head.depth / m.head.depth, 0.7, 1.4);
-  const head = (p: V3): V3 => [
-    p[0] * hsx,
-    1 - ymap.map(1 - p[1]),
-    headCz + (p[2] - headCz) * hsz,
-  ];
+  const head = (p: V3): V3 => [p[0] * hsx, 1 - ymap.map(1 - p[1]), headCz + (p[2] - headCz) * hsz];
   const nsx = clamp(scan.neck.width / (m.neck.halfW * 2), 0.7, 1.5);
   const neck = (p: V3): V3 => [
     p[0] * nsx,
@@ -825,11 +785,7 @@ function makeWarp(
     const sgn = s === 0 ? -1 : 1;
     const S = torso(ax.s);
     const ls = clamp((scan.arm.length - 0.02) / armLen(ax), 0.85, 1.2);
-    const su = clamp(
-      scan.arm.upper / (armRadius(m.arms[s], 0.25) * 2),
-      0.6,
-      1.8,
-    );
+    const su = clamp(scan.arm.upper / (armRadius(m.arms[s], 0.25) * 2), 0.6, 1.8);
     let E = addS(S, ax.d1, ax.l1 * ls);
     // ひじの内側が胴に食い込まないように開く
     const half = torsoTarget(scan, ymap.map(1 - E[1])).w / 2;
@@ -854,10 +810,7 @@ function makeWarp(
       su,
       sw: clamp(scan.arm.wrist / (armRadius(m.arms[s], 0.95) * 2), 0.6, 1.8),
     };
-  }) as [
-    { axis: ArmAxis; su: number; sw: number },
-    { axis: ArmAxis; su: number; sw: number },
-  ];
+  }) as [{ axis: ArmAxis; su: number; sw: number }, { axis: ArmAxis; su: number; sw: number }];
   const q = new THREE.Quaternion();
   const tmp = new THREE.Vector3();
   const arm = (p: V3): V3 => {
@@ -866,10 +819,7 @@ function makeWarp(
     const { axis, su, sw } = armAxes[s];
     const { k, off } = ax.locate(p);
     const rs = k <= 0.5 ? su : lerp(su, sw, clamp((k - 0.5) * 2, 0, 1));
-    q.setFromUnitVectors(
-      tmp.set(...ax.dir(k)),
-      new THREE.Vector3(...axis.dir(k)),
-    );
+    q.setFromUnitVectors(tmp.set(...ax.dir(k)), new THREE.Vector3(...axis.dir(k)));
     const o = tmp
       .set(...off)
       .applyQuaternion(q)
@@ -902,13 +852,12 @@ function makeWarp(
     acc(head, wH);
     acc(neck, wN);
     const sum = wT + wA + wL + wH + wN;
-    if (sum > 0 && Math.abs(sum - 1) > 1e-3)
-      return [out[0] / sum, out[1] / sum, out[2] / sum];
+    if (sum > 0 && Math.abs(sum - 1) > 1e-3) return [out[0] / sum, out[1] / sum, out[2] / sum];
     return out;
   };
 
   const feet = m.armAxis.map((_, s) => {
-    const side = s === 0 ? "R" : "L";
+    const side = s === 0 ? 'R' : 'L';
     const ankle = leg(lm[`foot.${side}____head`] as V3);
     const b = m.legs[s];
     return {
@@ -927,18 +876,15 @@ function makeWarp(
     armAxis: [armAxes[0].axis, armAxes[1].axis],
     topY: 1,
     chinY: 1 - scan.head.height,
-    neckY: 1 - ymap.map(1 - lm["neck01____head"][1]),
+    neckY: 1 - ymap.map(1 - lm['neck01____head'][1]),
     shoulderY: 1 - scan.shoulder.y,
     chestY: 1 - scan.torso[0].y,
     crotchY: 1 - scan.crotchY,
     ankleY: 1 - scan.ankleY,
     waistY: 1 - scan.torso[Math.floor(scan.torso.length * 0.45)].y,
     hipY: 1 - (scan.crotchY - 0.04),
-    hip: [
-      leg(lm["upperleg01.R____head"] as V3),
-      leg(lm["upperleg01.L____head"] as V3),
-    ],
-    eye: [head(lm["eye.R____head"] as V3), head(lm["eye.L____head"] as V3)],
+    hip: [leg(lm['upperleg01.R____head'] as V3), leg(lm['upperleg01.L____head'] as V3)],
+    eye: [head(lm['eye.R____head'] as V3), head(lm['eye.L____head'] as V3)],
     neckCz: m.neck.cz,
     neckHalfW: m.neck.halfW * nsx,
     foot: feet,
@@ -963,8 +909,7 @@ function makeWarp(
         n1[2] * d[0] - n1[0] * d[2],
         n1[0] * d[1] - n1[1] * d[0],
       ]);
-      const angle =
-        (Math.atan2(dot(off, n2), dot(off, n1)) / (Math.PI * 2) + 1) % 1;
+      const angle = (Math.atan2(dot(off, n2), dot(off, n1)) / (Math.PI * 2) + 1) % 1;
       return { k, angle };
     },
     legT: (p) => (1 - p[1] - m.crotchM) / (m.ankleM - m.crotchM),
@@ -1000,16 +945,10 @@ export function fitHuman(
     }
   }
   for (const [k, p] of Object.entries(lm))
-    lm[k] =
-      k === "foot"
-        ? p.map((z) => z * s)
-        : [p[0] * s, (p[1] - floor) * s, p[2] * s];
+    lm[k] = k === 'foot' ? p.map((z) => z * s) : [p[0] * s, (p[1] - floor) * s, p[2] * s];
   const m = measure(body, h.body.parts, lm);
   const { warp, marks } = makeWarp(scan, m, lm);
-  const run = (
-    mesh: HumanMesh,
-    pos: Float32Array,
-  ): { pos: Float32Array; aux: Aux } => {
+  const run = (mesh: HumanMesh, pos: Float32Array): { pos: Float32Array; aux: Aux } => {
     const n = pos.length / 3;
     const out = new Float32Array(n * 3);
     const armK = new Float32Array(n).fill(-1);

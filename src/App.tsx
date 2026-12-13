@@ -1,44 +1,72 @@
-import { Cloud, Settings, Shirt, ShoppingBag, Smartphone, Sparkles, Undo2, X, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { createAI, type AISettings } from "./ai";
-import { errorMessage } from "./components/common";
-import { ICON } from "./components/icons";
-import type { BodyScan } from "./body/types";
-import { shortLabel } from "./domain/colors";
-import type { Profile } from "./domain/profile";
-import type { Feedback, Garment, Outfit, WearRecord } from "./domain/types";
-import { dayKey } from "./domain/wear";
-import { requestPersistentStorage } from "./pwa";
-import { AddGarments } from "./screens/AddGarments";
-import { BodyScanScreen } from "./screens/BodyScanScreen";
-import { ClosetScreen } from "./screens/ClosetScreen";
-import { EditGarment } from "./screens/EditGarment";
-import { OutfitScreen } from "./screens/OutfitScreen";
-import { BackupPanel, exportBackup, restoreMessage } from "./screens/BackupPanel";
-import { SettingsScreen } from "./screens/SettingsScreen";
-import { ShopScreen } from "./screens/ShopScreen";
-import { lookPhotoFinder } from "./shop/lookPhotos";
-import { addRecord, updateFinal } from "./storage/analysisLog";
-import { mergeProfile } from "./storage/backup";
-import { backupReminder, loadBackupSnooze, loadLastBackup, saveLastBackup, snoozeBackupReminder } from "./storage/backupReminder";
-import * as db from "./storage/db";
-import { loadBodyScan, saveBodyScan } from "./storage/bodyScan";
-import { loadProfile, saveProfile } from "./storage/profile";
-import { loadAISettings, saveAISettings } from "./storage/settings";
+import {
+  Cloud,
+  Settings,
+  Shirt,
+  ShoppingBag,
+  Smartphone,
+  Sparkles,
+  Undo2,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
+import { createAI, type AISettings } from './ai';
+import { errorMessage } from './components/common';
+import { ICON } from './components/icons';
+import type { BodyScan } from './body/types';
+import { shortLabel } from './domain/colors';
+import type { Profile } from './domain/profile';
+import type { Feedback, Garment, Outfit, WearRecord } from './domain/types';
+import { dayKey } from './domain/wear';
+import { requestPersistentStorage } from './pwa';
+import { AddGarments } from './screens/AddGarments';
+import { BodyScanScreen } from './screens/BodyScanScreen';
+import { ClosetScreen } from './screens/ClosetScreen';
+import { EditGarment } from './screens/EditGarment';
+import { OutfitScreen } from './screens/OutfitScreen';
+import { BackupPanel, exportBackup, restoreMessage } from './screens/BackupPanel';
+import { SettingsScreen } from './screens/SettingsScreen';
+import { ShopScreen } from './screens/ShopScreen';
+import { lookPhotoFinder } from './shop/lookPhotos';
+import { addRecord, updateFinal } from './storage/analysisLog';
+import { mergeProfile } from './storage/backup';
+import {
+  backupReminder,
+  loadBackupSnooze,
+  loadLastBackup,
+  saveLastBackup,
+  snoozeBackupReminder,
+} from './storage/backupReminder';
+import * as db from './storage/db';
+import { loadBodyScan, saveBodyScan } from './storage/bodyScan';
+import { loadProfile, saveProfile } from './storage/profile';
+import { loadAISettings, saveAISettings } from './storage/settings';
 
-type Tab = "closet" | "outfit" | "shop" | "settings";
+type Tab = 'closet' | 'outfit' | 'shop' | 'settings';
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: "closet", label: "クローゼット", icon: Shirt },
-  { id: "outfit", label: "コーデ", icon: Sparkles },
-  { id: "shop", label: "買い足し", icon: ShoppingBag },
-  { id: "settings", label: "設定", icon: Settings },
+  { id: 'closet', label: 'クローゼット', icon: Shirt },
+  { id: 'outfit', label: 'コーデ', icon: Sparkles },
+  { id: 'shop', label: '買い足し', icon: ShoppingBag },
+  { id: 'settings', label: '設定', icon: Settings },
 ];
 
 /** タブの上にかぶせて開く画面 */
-type Sheet = { kind: "add"; files?: File[] } | { kind: "edit"; garment: Garment } | { kind: "body-scan" } | null;
+type Sheet =
+  | { kind: 'add'; files?: File[] }
+  | { kind: 'edit'; garment: Garment }
+  | { kind: 'body-scan' }
+  | null;
 
 export function App() {
-  const [tab, setTab] = useState<Tab>("closet");
+  const [tab, setTab] = useState<Tab>('closet');
   const [garments, setGarments] = useState<Garment[]>([]);
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [wears, setWears] = useState<WearRecord[]>([]);
@@ -58,7 +86,10 @@ export function App() {
   const [backupSnooze, setBackupSnooze] = useState(loadBackupSnooze);
 
   const ai = useMemo(
-    () => createAI(settings, (e) => setNotice(`Claudeにつながらなかったので端末内AIで続けました（${errorMessage(e)}）`)),
+    () =>
+      createAI(settings, (e) =>
+        setNotice(`Claudeにつながらなかったので端末内AIで続けました（${errorMessage(e)}）`),
+      ),
     [settings],
   );
 
@@ -111,7 +142,7 @@ export function App() {
   // 「この服でコーデ」：その服を「使いたい服」に入れてコーデ画面を開く
   const styleWithGarment = (g: Garment) => {
     setStyleWith((cur) => ({ ids: [g.id], n: cur.n + 1 }));
-    moveTab("outfit");
+    moveTab('outfit');
   };
 
   // 下のタブなどで画面を移ったら、上のお知らせの帯は消す（コーデ画面の上に「登録しました」が残らないように）。
@@ -121,7 +152,7 @@ export function App() {
     setSheet(null);
     setTab(t);
     setNotice(undefined);
-    if (t !== "closet") setJustAdded([]);
+    if (t !== 'closet') setJustAdded([]);
   };
 
   // 「今日はこれ」。1日1件で、同じ日にもう一度押したら上書き、null なら取り消し
@@ -133,11 +164,18 @@ export function App() {
   };
 
   return (
-    <div className="app" style={undoLift ? ({ "--undo-lift": `${undoLift}px` } as CSSProperties) : undefined}>
+    <div
+      className="app"
+      style={undoLift ? ({ '--undo-lift': `${undoLift}px` } as CSSProperties) : undefined}
+    >
       <header className="top">
         <h1>洋服選びからの解放</h1>
         <span className="badge with-icon">
-          {ai.id === "claude" ? <Cloud size={14} aria-hidden /> : <Smartphone size={14} aria-hidden />}
+          {ai.id === 'claude' ? (
+            <Cloud size={14} aria-hidden />
+          ) : (
+            <Smartphone size={14} aria-hidden />
+          )}
           {ai.label}
         </span>
       </header>
@@ -145,13 +183,18 @@ export function App() {
       {notice && (
         <div className="notice" role="status">
           {notice}
-          <button className="icon-btn" onClick={() => setNotice(undefined)} aria-label="閉じる" title="閉じる">
+          <button
+            className="icon-btn"
+            onClick={() => setNotice(undefined)}
+            aria-label="閉じる"
+            title="閉じる"
+          >
             <X {...ICON} />
           </button>
         </div>
       )}
       <main>
-        {sheet?.kind === "add" ? (
+        {sheet?.kind === 'add' ? (
           <AddGarments
             ai={ai}
             profile={profile}
@@ -179,14 +222,14 @@ export function App() {
               }
               await reload();
             }}
-            onEdit={(garment) => setSheet({ kind: "edit", garment })}
+            onEdit={(garment) => setSheet({ kind: 'edit', garment })}
             onDone={() => {
               // 登録した服は、クローゼットの一番上の「いま登録した服」で見せる（帯は出さない）
               setSheet(null);
-              setTab("closet");
+              setTab('closet');
             }}
           />
-        ) : sheet?.kind === "edit" ? (
+        ) : sheet?.kind === 'edit' ? (
           <EditGarment
             key={sheet.garment.id}
             garment={sheet.garment}
@@ -195,7 +238,11 @@ export function App() {
             onSave={async (g) => {
               await db.saveGarment(g);
               // 直した値を判定の記録に反映する（検証用）
-              await updateFinal(g.id, { category: g.category, subType: g.subType, color: g.color }).catch(() => undefined);
+              await updateFinal(g.id, {
+                category: g.category,
+                subType: g.subType,
+                color: g.color,
+              }).catch(() => undefined);
               await reload();
               setSheet(null);
             }}
@@ -208,7 +255,7 @@ export function App() {
             }}
             onStyle={() => styleWithGarment(sheet.garment)}
           />
-        ) : sheet?.kind === "body-scan" ? (
+        ) : sheet?.kind === 'body-scan' ? (
           <BodyScanScreen
             profile={profile}
             onClose={() => setSheet(null)}
@@ -218,15 +265,15 @@ export function App() {
               setSheet(null);
             }}
           />
-        ) : tab === "closet" ? (
+        ) : tab === 'closet' ? (
           <ClosetScreen
             garments={garments}
             wears={wears}
             onAdd={(files) => {
               setJustAdded([]);
-              setSheet({ kind: "add", files });
+              setSheet({ kind: 'add', files });
             }}
-            onEdit={(garment) => setSheet({ kind: "edit", garment })}
+            onEdit={(garment) => setSheet({ kind: 'edit', garment })}
             onStyle={styleWithGarment}
             justAdded={justAdded}
             onClearJustAdded={() => setJustAdded([])}
@@ -235,14 +282,14 @@ export function App() {
             onBackupNow={backupNow}
             onSnoozeBackup={() => setBackupSnooze(snoozeBackupReminder())}
           />
-        ) : tab === "outfit" ? (
+        ) : tab === 'outfit' ? (
           <OutfitScreen
             key={styleWith.n}
             ai={ai}
             profile={profile}
             bodyScan={bodyScan}
             initialMustInclude={styleWith.ids}
-            onGoCloset={() => moveTab("closet")}
+            onGoCloset={() => moveTab('closet')}
             garments={garments}
             feedback={feedback}
             wears={wears}
@@ -255,13 +302,19 @@ export function App() {
               await reload();
             }}
           />
-        ) : tab === "shop" ? (
-          <ShopScreen ai={ai} garments={garments} feedback={feedback} profile={profile} onGoSettings={() => moveTab("settings")} />
+        ) : tab === 'shop' ? (
+          <ShopScreen
+            ai={ai}
+            garments={garments}
+            feedback={feedback}
+            profile={profile}
+            onGoSettings={() => moveTab('settings')}
+          />
         ) : (
           <SettingsScreen
             profile={profile}
             bodyScan={bodyScan}
-            onScanBody={() => setSheet({ kind: "body-scan" })}
+            onScanBody={() => setSheet({ kind: 'body-scan' })}
             onDeleteBodyScan={() => {
               setBodyScan(undefined);
               saveBodyScan(undefined);
@@ -288,7 +341,7 @@ export function App() {
                 markBackedUp(restored.exportedAt);
                 // 戻した服をすぐ見られるよう、クローゼットに移って知らせる
                 setNotice(restoreMessage(restored));
-                setTab("closet");
+                setTab('closet');
               }}
             />
           </SettingsScreen>
@@ -297,7 +350,7 @@ export function App() {
 
       {/* 消したあとの「元に戻す」。下のタブのすぐ上に出す（読み上げには下の文で伝える） */}
       <p className="sr-only" role="status">
-        {undo ? `「${undo.label}」を削除しました。画面の下の「元に戻す」で戻せます。` : ""}
+        {undo ? `「${undo.label}」を削除しました。画面の下の「元に戻す」で戻せます。` : ''}
       </p>
       {undo && (
         <div className="undo-bar" ref={undoBarRef}>
@@ -319,7 +372,12 @@ export function App() {
             <Undo2 {...ICON} />
             元に戻す
           </button>
-          <button className="icon-btn" onClick={() => setUndo(undefined)} aria-label="閉じる" title="閉じる">
+          <button
+            className="icon-btn"
+            onClick={() => setUndo(undefined)}
+            aria-label="閉じる"
+            title="閉じる"
+          >
             <X {...ICON} />
           </button>
         </div>
@@ -329,8 +387,8 @@ export function App() {
         {TABS.map((t) => (
           <button
             key={t.id}
-            className={tab === t.id && !sheet ? "on" : ""}
-            aria-current={tab === t.id && !sheet ? "page" : undefined}
+            className={tab === t.id && !sheet ? 'on' : ''}
+            aria-current={tab === t.id && !sheet ? 'page' : undefined}
             onClick={() => moveTab(t.id)}
           >
             <t.icon size={24} strokeWidth={tab === t.id && !sheet ? 2.2 : 1.8} aria-hidden />

@@ -1,22 +1,51 @@
 // コーデを3案。画面を開いたらすぐ出し、条件はタップで変えるだけ（変えたら出し直す）。
-import { CalendarCheck, Check, ChevronDown, ChevronRight, Heart, Plus, RefreshCw, Shirt, SlidersHorizontal, ThumbsDown, Undo2, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ClosetAI } from "../ai";
-import { ColorDot, errorMessage, GarmentThumb } from "../components/common";
-import { colorLabel } from "../domain/colors";
-import type { BodyScan } from "../body/types";
-import type { Profile } from "../domain/profile";
-import { BtnText, FEEL_ICONS, ICON, Icon, PURPOSE_ICONS } from "../components/icons";
-import { PURPOSES, PURPOSE_LABELS, toInfo, type Feedback, type Garment, type Outfit, type Purpose, type WearRecord } from "../domain/types";
-import { dayKey, recentWears } from "../domain/wear";
-import { LookPhotos, OutfitLook } from "./OutfitLook";
-import { FEELS, feelForTemperature, loadConditions, saveConditions, temperatureFor, type Feel } from "../storage/conditions";
-import { WeatherButton } from "../weather/WeatherButton";
+import {
+  CalendarCheck,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Heart,
+  Plus,
+  RefreshCw,
+  Shirt,
+  SlidersHorizontal,
+  ThumbsDown,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { ClosetAI } from '../ai';
+import { ColorDot, errorMessage, GarmentThumb } from '../components/common';
+import { colorLabel } from '../domain/colors';
+import type { BodyScan } from '../body/types';
+import type { Profile } from '../domain/profile';
+import { BtnText, FEEL_ICONS, ICON, Icon, PURPOSE_ICONS } from '../components/icons';
+import {
+  PURPOSES,
+  PURPOSE_LABELS,
+  toInfo,
+  type Feedback,
+  type Garment,
+  type Outfit,
+  type Purpose,
+  type WearRecord,
+} from '../domain/types';
+import { dayKey, recentWears } from '../domain/wear';
+import { LookPhotos, OutfitLook } from './OutfitLook';
+import {
+  FEELS,
+  feelForTemperature,
+  loadConditions,
+  saveConditions,
+  temperatureFor,
+  type Feel,
+} from '../storage/conditions';
+import { WeatherButton } from '../weather/WeatherButton';
 
 /** トップスとボトムス、またはワンピースがあれば組める */
 export function canSuggestOutfits(garments: Garment[]): boolean {
-  const has = (c: Garment["category"]) => garments.some((g) => g.category === c);
-  return (has("tops") && has("bottoms")) || has("onepiece");
+  const has = (c: Garment['category']) => garments.some((g) => g.category === c);
+  return (has('tops') && has('bottoms')) || has('onepiece');
 }
 
 export function OutfitScreen({
@@ -53,8 +82,8 @@ export function OutfitScreen({
   /** 条件は1行にたたんでおき、タップで開く（最初の案を画面の上のほうに出すため） */
   const [condOpen, setCondOpen] = useState(false);
   const condId = useId();
-  const [preferenceInput, setPreferenceInput] = useState("");
-  const [preference, setPreference] = useState("");
+  const [preferenceInput, setPreferenceInput] = useState('');
+  const [preference, setPreference] = useState('');
   /** 「ほかの案」で何回めか。条件を変えたら0に戻す */
   const [page, setPage] = useState(0);
   const [outfits, setOutfits] = useState<Outfit[]>();
@@ -75,7 +104,7 @@ export function OutfitScreen({
   const closetJson = useMemo(() => JSON.stringify(garments.map(toInfo)), [garments]);
   const profileJson = JSON.stringify(profile);
   const validMustInclude = mustInclude.filter((id) => byId.has(id));
-  const mustKey = validMustInclude.join(",");
+  const mustKey = validMustInclude.join(',');
   const today = dayKey(new Date());
   const todayWear = wears.find((w) => w.day === today);
   // 昨日までの「着た」記録。今日の分を押しても出し直さない
@@ -90,7 +119,7 @@ export function OutfitScreen({
     ai.suggestOutfits({
       closet: JSON.parse(closetJson),
       request: {
-        mustInclude: mustKey ? mustKey.split(",") : [],
+        mustInclude: mustKey ? mustKey.split(',') : [],
         temperatureC: temperatureFor(feel),
         purpose,
         preference: preference || undefined,
@@ -124,14 +153,18 @@ export function OutfitScreen({
     saveConditions({ feel, purpose: p });
   }
   const toggle = (id: string) =>
-    change(() => setMustInclude((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(-3))));
+    change(() =>
+      setMustInclude((cur) =>
+        cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(-3),
+      ),
+    );
 
   // たたんだ行に出す今の条件（例：肌寒い・普段・おまかせ）。狭い画面では「・」の所で2段に折り返す
   const condParts = [
     FEELS.find((f) => f.id === feel)?.label,
-    PURPOSE_LABELS[purpose].split("・")[0],
-    validMustInclude.length ? `服${validMustInclude.length}着` : "おまかせ",
-    ...(preference ? ["こだわりあり"] : []),
+    PURPOSE_LABELS[purpose].split('・')[0],
+    validMustInclude.length ? `服${validMustInclude.length}着` : 'おまかせ',
+    ...(preference ? ['こだわりあり'] : []),
   ].filter((x): x is string => !!x);
 
   if (!ready) {
@@ -169,7 +202,7 @@ export function OutfitScreen({
             {condParts.map((p, i) => (
               <span key={i} className="cond-part">
                 {p}
-                {i < condParts.length - 1 && "・"}
+                {i < condParts.length - 1 && '・'}
               </span>
             ))}
           </span>
@@ -182,7 +215,13 @@ export function OutfitScreen({
         {/* 「現在地」も体感のチップと同じ並びに入れ、狭い画面の2列のマス目では「暑い」の隣に収める */}
         <div className="chips cond-chips feel-chips" role="group" aria-label="体感の気温">
           {FEELS.map((f) => (
-            <button key={f.id} type="button" className={`chip${feel === f.id ? " on" : ""}`} aria-pressed={feel === f.id} onClick={() => chooseFeel(f.id)}>
+            <button
+              key={f.id}
+              type="button"
+              className={`chip${feel === f.id ? ' on' : ''}`}
+              aria-pressed={feel === f.id}
+              onClick={() => chooseFeel(f.id)}
+            >
               <Icon of={FEEL_ICONS[f.id]} />
               {f.label}
             </button>
@@ -191,7 +230,13 @@ export function OutfitScreen({
         </div>
         <div className="chips cond-chips" role="group" aria-label="出かける目的">
           {PURPOSES.map((p) => (
-            <button key={p} type="button" className={`chip${purpose === p ? " on" : ""}`} aria-pressed={purpose === p} onClick={() => choosePurpose(p)}>
+            <button
+              key={p}
+              type="button"
+              className={`chip${purpose === p ? ' on' : ''}`}
+              aria-pressed={purpose === p}
+              onClick={() => choosePurpose(p)}
+            >
               <Icon of={PURPOSE_ICONS[p]} />
               {PURPOSE_LABELS[p]}
             </button>
@@ -210,7 +255,12 @@ export function OutfitScreen({
               ))
             )}
           </div>
-          <button className="btn" onClick={() => setPicking(!picking)} aria-expanded={picking} title={picking ? "閉じる" : "使いたい服を選ぶ"}>
+          <button
+            className="btn"
+            onClick={() => setPicking(!picking)}
+            aria-expanded={picking}
+            title={picking ? '閉じる' : '使いたい服を選ぶ'}
+          >
             {picking ? <X {...ICON} /> : <Shirt {...ICON} />}
             {picking ? <BtnText text="閉じる" /> : <BtnText text="使いたい服" short="使う服" />}
           </button>
@@ -220,7 +270,13 @@ export function OutfitScreen({
             <p className="hint">3着まで選べます。もう一度タップで外します。</p>
             <div className="grid small">
               {garments.map((g) => (
-                <GarmentThumb key={g.id} garment={g} size="sm" selected={mustInclude.includes(g.id)} onClick={() => toggle(g.id)} />
+                <GarmentThumb
+                  key={g.id}
+                  garment={g}
+                  size="sm"
+                  selected={mustInclude.includes(g.id)}
+                  onClick={() => toggle(g.id)}
+                />
               ))}
             </div>
           </>
@@ -229,7 +285,8 @@ export function OutfitScreen({
         <details className="more fold">
           <summary>
             <SlidersHorizontal {...ICON} />
-            <span className="fold-label">こだわり</span> <span className="hint">{preference || "例：明るめ、楽な服"}</span>
+            <span className="fold-label">こだわり</span>{' '}
+            <span className="hint">{preference || '例：明るめ、楽な服'}</span>
             <ChevronRight className="fold-chevron" {...ICON} />
           </summary>
           <form
@@ -262,10 +319,20 @@ export function OutfitScreen({
           <span className="must-list">
             {todayWear.garmentIds.flatMap((id) => {
               const g = byId.get(id);
-              return g ? [<span key={id} className="must-item"><GarmentThumb garment={g} size="sm" /></span>] : [];
+              return g
+                ? [
+                    <span key={id} className="must-item">
+                      <GarmentThumb garment={g} size="sm" />
+                    </span>,
+                  ]
+                : [];
             })}
           </span>
-          <button className="btn ghost small" onClick={() => onWear(null)} title="今日はこれを取り消す">
+          <button
+            className="btn ghost small"
+            onClick={() => onWear(null)}
+            title="今日はこれを取り消す"
+          >
             <Undo2 {...ICON} />
             <BtnText text="取り消す" />
           </button>
@@ -275,12 +342,12 @@ export function OutfitScreen({
       {error && <p className="error">{error}</p>}
       {loading && !outfits && <OutfitSkeletons />}
 
-      <div className={loading ? "results loading" : "results"} aria-busy={loading}>
+      <div className={loading ? 'results loading' : 'results'} aria-busy={loading}>
         {outfits && outfits.length === 0 && (
           <p className="empty">
             {page > 0
-              ? "この条件で出せる組み合わせは、これで全部です。"
-              : "条件に合う組み合わせが見つかりませんでした。使いたい服を外すか、気温を変えてみてください。"}
+              ? 'この条件で出せる組み合わせは、これで全部です。'
+              : '条件に合う組み合わせが見つかりませんでした。使いたい服を外すか、気温を変えてみてください。'}
           </p>
         )}
         {outfits?.map((o, i) =>
@@ -293,7 +360,14 @@ export function OutfitScreen({
                 <span className="grow">好みじゃない案として覚えました。次からは出しません。</span>
                 <button
                   className="btn small"
-                  onClick={() => onFeedback({ outfitKey: o.key, garmentIds: o.garmentIds, liked: false, at: Date.now() })}
+                  onClick={() =>
+                    onFeedback({
+                      outfitKey: o.key,
+                      garmentIds: o.garmentIds,
+                      liked: false,
+                      at: Date.now(),
+                    })
+                  }
                   title="好みじゃないを取り消す"
                 >
                   <Undo2 {...ICON} />
@@ -313,38 +387,65 @@ export function OutfitScreen({
               {/* よく使う操作は、説明より先（服の並びのすぐ下）に置き、1案目なら最初の画面で届くようにする */}
               <div className="actions outfit-actions">
                 <button
-                  className={`btn wear${todayWear?.outfitKey === o.key ? " on" : ""}`}
+                  className={`btn wear${todayWear?.outfitKey === o.key ? ' on' : ''}`}
                   aria-pressed={todayWear?.outfitKey === o.key}
                   onClick={() => onWear(todayWear?.outfitKey === o.key ? null : o)}
-                  title={todayWear?.outfitKey === o.key ? "今日はこれにした" : "今日はこれ"}
+                  title={todayWear?.outfitKey === o.key ? '今日はこれにした' : '今日はこれ'}
                 >
                   <CalendarCheck {...ICON} />
-                  <BtnText text={todayWear?.outfitKey === o.key ? "今日はこれにした" : "今日はこれ"} short="今日" />
+                  <BtnText
+                    text={todayWear?.outfitKey === o.key ? '今日はこれにした' : '今日はこれ'}
+                    short="今日"
+                  />
                 </button>
                 <span className="grow" />
                 <button
-                  className={`btn icon-only like${ratings.get(o.key) === true ? " on" : ""}`}
+                  className={`btn icon-only like${ratings.get(o.key) === true ? ' on' : ''}`}
                   aria-pressed={ratings.get(o.key) === true}
                   aria-label="好き"
                   title="好き"
-                  onClick={() => onFeedback({ outfitKey: o.key, garmentIds: o.garmentIds, liked: true, at: Date.now() })}
+                  onClick={() =>
+                    onFeedback({
+                      outfitKey: o.key,
+                      garmentIds: o.garmentIds,
+                      liked: true,
+                      at: Date.now(),
+                    })
+                  }
                 >
-                  <Heart size={22} aria-hidden fill={ratings.get(o.key) === true ? "currentColor" : "none"} />
+                  <Heart
+                    size={22}
+                    aria-hidden
+                    fill={ratings.get(o.key) === true ? 'currentColor' : 'none'}
+                  />
                 </button>
                 <button
-                  className={`btn icon-only dislike${ratings.get(o.key) === false ? " on" : ""}`}
+                  className={`btn icon-only dislike${ratings.get(o.key) === false ? ' on' : ''}`}
                   aria-pressed={ratings.get(o.key) === false}
                   aria-label="好みじゃない"
                   title="好みじゃない"
-                  onClick={() => onFeedback({ outfitKey: o.key, garmentIds: o.garmentIds, liked: false, at: Date.now() })}
+                  onClick={() =>
+                    onFeedback({
+                      outfitKey: o.key,
+                      garmentIds: o.garmentIds,
+                      liked: false,
+                      at: Date.now(),
+                    })
+                  }
                 >
-                  <ThumbsDown size={22} aria-hidden fill={ratings.get(o.key) === false ? "currentColor" : "none"} />
+                  <ThumbsDown
+                    size={22}
+                    aria-hidden
+                    fill={ratings.get(o.key) === false ? 'currentColor' : 'none'}
+                  />
                 </button>
               </div>
               {ratings.get(o.key) === true && (
                 <p className="feedback-note liked" role="status">
                   <Heart {...ICON} />
-                  <span className="grow">好きな案として覚えました。この服の組み合わせを出しやすくします。</span>
+                  <span className="grow">
+                    好きな案として覚えました。この服の組み合わせを出しやすくします。
+                  </span>
                 </p>
               )}
               <ul>
@@ -363,11 +464,17 @@ export function OutfitScreen({
           className="btn wide"
           disabled={loading}
           onClick={() => (outfits.length === 0 ? setPage(0) : setPage(page + 1))}
-          title={loading ? "考え中…" : outfits.length === 0 && page > 0 ? "最初の案にもどる" : "ほかの案を見る"}
+          title={
+            loading
+              ? '考え中…'
+              : outfits.length === 0 && page > 0
+                ? '最初の案にもどる'
+                : 'ほかの案を見る'
+          }
         >
-          <RefreshCw {...ICON} className={loading ? "spin" : undefined} />
+          <RefreshCw {...ICON} className={loading ? 'spin' : undefined} />
           {loading ? (
-            "考え中…"
+            '考え中…'
           ) : outfits.length === 0 && page > 0 ? (
             <BtnText text="最初の案にもどる" short="最初へ" />
           ) : (

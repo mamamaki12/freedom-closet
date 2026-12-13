@@ -1,12 +1,12 @@
 // バックアップと復元。写真も含めて1つのJSONファイルにまとめる。
 // 機種変更やブラウザのデータ削除に備えて、利用者が自分で保存しておく。
 // 戻すときは中身を1件ずつ確かめ、形の合わないものだけ飛ばす（1着がおかしくても、ほかの服は戻せるように）。
-import { z } from "zod";
-import { feedbackSchema, garmentInfoSchema, profileSchema } from "../ai/schemas";
-import type { Profile } from "../domain/profile";
-import type { Feedback, Garment, WearRecord } from "../domain/types";
+import { z } from 'zod';
+import { feedbackSchema, garmentInfoSchema, profileSchema } from '../ai/schemas';
+import type { Profile } from '../domain/profile';
+import type { Feedback, Garment, WearRecord } from '../domain/types';
 
-const FORMAT = "freedom-closet-backup";
+const FORMAT = 'freedom-closet-backup';
 const VERSION = 1;
 
 /** 写真として戻す形式。これ以外（HTML・SVG など、開くと中のスクリプトが動きうるもの）は中身の分からないデータとして戻す */
@@ -19,7 +19,7 @@ export interface BackupFile {
   format: typeof FORMAT;
   version: typeof VERSION;
   exportedAt: number;
-  garments: (Omit<Garment, "photo"> & { photo: { type: string; base64: string } })[];
+  garments: (Omit<Garment, 'photo'> & { photo: { type: string; base64: string } })[];
   feedback: Feedback[];
   /** 「今日はこれ」の記録（あとから足した。古いバックアップにはない） */
   wear?: WearRecord[];
@@ -62,8 +62,9 @@ const wearSchema = z.object({
 });
 
 function bytesToBase64(bytes: Uint8Array): string {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 }
 
@@ -85,7 +86,10 @@ export async function createBackup(
     garments: await Promise.all(
       data.garments.map(async ({ photo, ...rest }) => ({
         ...rest,
-        photo: { type: photo.type || "image/jpeg", base64: bytesToBase64(new Uint8Array(await photo.arrayBuffer())) },
+        photo: {
+          type: photo.type || 'image/jpeg',
+          base64: bytesToBase64(new Uint8Array(await photo.arrayBuffer())),
+        },
       })),
     ),
     feedback: data.feedback,
@@ -123,25 +127,32 @@ export function parseBackup(text: string): RestoredBackup {
   try {
     json = JSON.parse(text);
   } catch {
-    throw new BackupFormatError("バックアップファイルを読み込めませんでした（JSONではありません）");
+    throw new BackupFormatError('バックアップファイルを読み込めませんでした（JSONではありません）');
   }
   const parsed = envelopeSchema.safeParse(json);
-  if (!parsed.success) throw new BackupFormatError("「洋服選びからの解放」のバックアップファイルではないか、壊れています");
+  if (!parsed.success)
+    throw new BackupFormatError(
+      '「洋服選びからの解放」のバックアップファイルではないか、壊れています',
+    );
   const b = parsed.data;
   const garments = each(b.garments, backupGarmentSchema);
   if (garments.ok.length === 0 && garments.bad > 0) {
-    throw new BackupFormatError("バックアップファイルが壊れていて、服を1着も戻せませんでした");
+    throw new BackupFormatError('バックアップファイルが壊れていて、服を1着も戻せませんでした');
   }
   const profile = profileSchema.safeParse(b.profile);
   return {
     exportedAt: b.exportedAt,
     garments: garments.ok.map(({ photo, ...rest }) => ({
       ...rest,
-      photo: new Blob([base64ToBytes(photo.base64)], { type: PHOTO_TYPES.test(photo.type) ? photo.type : "application/octet-stream" }),
+      photo: new Blob([base64ToBytes(photo.base64)], {
+        type: PHOTO_TYPES.test(photo.type) ? photo.type : 'application/octet-stream',
+      }),
     })),
     feedback: each(b.feedback, feedbackSchema).ok,
     wear: each(b.wear, wearSchema).ok,
-    ...(profile.success && profile.data && Object.keys(profile.data).length ? { profile: profile.data } : {}),
+    ...(profile.success && profile.data && Object.keys(profile.data).length
+      ? { profile: profile.data }
+      : {}),
     skipped: garments.bad,
   };
 }
@@ -152,11 +163,17 @@ export function parseBackup(text: string): RestoredBackup {
 export function mergeProfile(current: Profile, restored: Profile | undefined): Profile {
   if (!restored) return current;
   const defined = <T extends object>(o: T | undefined) =>
-    Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined && v !== "")) as Partial<T>;
+    Object.fromEntries(
+      Object.entries(o ?? {}).filter(([, v]) => v !== undefined && v !== ''),
+    ) as Partial<T>;
   const { usualSize: nowSizes, ...nowRest } = current;
   const { usualSize: oldSizes, ...oldRest } = restored;
   const usualSize = { ...defined(oldSizes), ...defined(nowSizes) };
-  return { ...defined(oldRest), ...defined(nowRest), ...(Object.keys(usualSize).length ? { usualSize } : {}) };
+  return {
+    ...defined(oldRest),
+    ...defined(nowRest),
+    ...(Object.keys(usualSize).length ? { usualSize } : {}),
+  };
 }
 
 export function backupFileName(now = new Date()): string {

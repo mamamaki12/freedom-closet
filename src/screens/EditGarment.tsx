@@ -1,11 +1,11 @@
 // 登録済みの服を直す・消す。ここから「この服でコーデ」にも進める。
-import { ArrowLeft, CalendarCheck, Check, HelpCircle, Sparkles, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { errorMessage } from "../components/common";
-import { BtnText, ICON } from "../components/icons";
-import { CATEGORY_LABELS, toInfo, type Garment, type WearRecord } from "../domain/types";
-import { wearSummaryLine } from "../domain/wear";
-import { GarmentEditor, type Draft } from "./GarmentEditor";
+import { ArrowLeft, CalendarCheck, Check, HelpCircle, Sparkles, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { errorMessage } from '../components/common';
+import { BtnText, ICON } from '../components/icons';
+import { CATEGORY_LABELS, toInfo, type Garment, type WearRecord } from '../domain/types';
+import { wearSummaryLine } from '../domain/wear';
+import { GarmentEditor, type Draft } from './GarmentEditor';
 
 export function EditGarment({
   garment,
@@ -47,13 +47,23 @@ export function EditGarment({
   const save = () =>
     run(() => {
       const { needsReview: _r, aiConfidence: _c, ...rest } = garment;
-      return onSave({ ...rest, ...draft, subType: draft.subType.trim() || CATEGORY_LABELS[draft.category] });
+      return onSave({
+        ...rest,
+        ...draft,
+        subType: draft.subType.trim() || CATEGORY_LABELS[draft.category],
+      });
     });
 
   return (
     <section className="panel">
       <div className="row between">
-        <button className="btn ghost icon-only" onClick={onClose} disabled={busy} aria-label="もどる" title="もどる">
+        <button
+          className="btn ghost icon-only"
+          onClick={onClose}
+          disabled={busy}
+          aria-label="もどる"
+          title="もどる"
+        >
           <ArrowLeft size={22} aria-hidden />
         </button>
         <button className="btn" onClick={onStyle} disabled={busy} title="この服でコーデ">
@@ -79,9 +89,9 @@ export function EditGarment({
 
       <div className="sticky-actions">
         <button
-          className={`btn danger${confirmDelete ? "" : " icon-only"}`}
+          className={`btn danger${confirmDelete ? '' : ' icon-only'}`}
           disabled={busy}
-          aria-label={confirmDelete ? undefined : "削除"}
+          aria-label={confirmDelete ? undefined : '削除'}
           title="削除"
           onClick={() => {
             // 間違えて消さないよう、2回押したら削除
@@ -90,7 +100,7 @@ export function EditGarment({
           }}
         >
           <Trash2 {...ICON} />
-          {confirmDelete && "もう一度押すと削除"}
+          {confirmDelete && 'もう一度押すと削除'}
         </button>
         <button className="btn primary grow" onClick={save} disabled={busy} title="保存">
           <Check {...ICON} />

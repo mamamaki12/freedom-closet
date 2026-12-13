@@ -1,19 +1,26 @@
 // 靴・ブーツの3Dの型（Materials Variants Shoe・Photoscanned Female Ankle Boots を作り直したもの）の読み込みと、
 // 足に合わせた置き方。ブーツの筒と脚・パンツのすそ、サンダルのベルト
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { garmentPieces, Layers } from "../src/body/garments";
-import { fitHuman, parseHuman, type Human } from "../src/body/human";
-import { defaultScan } from "../src/body/measure";
-import { fitShoes, STRAP, strapPath, type Figure } from "../src/body/model3d";
-import { fitShoe, parseShoe, shoeLift, type FootFit, type ShoeAsset, type ShoeModel } from "../src/body/shoe";
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { garmentPieces, Layers } from '../src/body/garments';
+import { fitHuman, parseHuman, type Human } from '../src/body/human';
+import { defaultScan } from '../src/body/measure';
+import { fitShoes, STRAP, strapPath, type Figure } from '../src/body/model3d';
+import {
+  fitShoe,
+  parseShoe,
+  shoeLift,
+  type FootFit,
+  type ShoeAsset,
+  type ShoeModel,
+} from '../src/body/shoe';
 
 const asset = (file: string) => {
-  const buf = readFileSync(new URL("../src/body/assets/" + file, import.meta.url));
+  const buf = readFileSync(new URL('../src/body/assets/' + file, import.meta.url));
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
 };
 
-async function load(file = "shoe.glb"): Promise<ShoeModel> {
+async function load(file = 'shoe.glb'): Promise<ShoeModel> {
   return parseShoe(asset(file));
 }
 
@@ -32,20 +39,33 @@ function foot(cx: number): FootFit {
   const slices = [];
   for (let k = 0; k < 16; k++) {
     const t = (k + 0.5) / 16;
-    slices.push({ z: -0.02 + 0.14 * t, cx, halfW: 0.012 + 0.016 * Math.sin(Math.PI * Math.min(1, t * 1.3)), top: 0.05 - 0.035 * t });
+    slices.push({
+      z: -0.02 + 0.14 * t,
+      cx,
+      halfW: 0.012 + 0.016 * Math.sin(Math.PI * Math.min(1, t * 1.3)),
+      top: 0.05 - 0.035 * t,
+    });
   }
   return { heelZ: -0.02, toeZ: 0.12, slices };
 }
 
 /** 三角形の向き（頂点の順で決まる表）が、頂点の向き（normal）とそろっている割合 */
-function agreement(pos: ArrayLike<number>, nrm: ArrayLike<number>, index: ArrayLike<number>): number {
+function agreement(
+  pos: ArrayLike<number>,
+  nrm: ArrayLike<number>,
+  index: ArrayLike<number>,
+): number {
   let ok = 0;
   let all = 0;
   for (let f = 0; f < index.length; f += 3) {
     const [a, b, c] = [index[f], index[f + 1], index[f + 2]];
     const e1 = [0, 1, 2].map((k) => pos[b * 3 + k] - pos[a * 3 + k]);
     const e2 = [0, 1, 2].map((k) => pos[c * 3 + k] - pos[a * 3 + k]);
-    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const n = [
+      e1[1] * e2[2] - e1[2] * e2[1],
+      e1[2] * e2[0] - e1[0] * e2[2],
+      e1[0] * e2[1] - e1[1] * e2[0],
+    ];
     if (Math.hypot(n[0], n[1], n[2]) < 1e-12) continue;
     let d = 0;
     for (const v of [a, b, c]) for (let k = 0; k < 3; k++) d += n[k] * nrm[v * 3 + k];
@@ -72,8 +92,8 @@ function archSide(P: ArrayLike<number>): number {
   return hi[1] - hi[0] - (lo[0] - lo[1]);
 }
 
-describe("靴の3Dの型", () => {
-  it("glb を読めて、型の向きと大きさがそろっている（かかと z=0・つま先 z=1・床 y=0）", async () => {
+describe('靴の3Dの型', () => {
+  it('glb を読めて、型の向きと大きさがそろっている（かかと z=0・つま先 z=1・床 y=0）', async () => {
     const s = await load();
     expect(s.index.length % 3).toBe(0);
     expect(s.uv.length / 2).toBe(s.position.length / 3);
@@ -91,8 +111,8 @@ describe("靴の3Dの型", () => {
     expect(agreement(s.position, s.normal, s.index)).toBeGreaterThan(0.9);
   }, 30000);
 
-  it("ブーツの型も同じ向きと大きさにそろっていて、筒の口は長さの 0.6 倍くらいの高さ", async () => {
-    const s = await load("boot.glb");
+  it('ブーツの型も同じ向きと大きさにそろっていて、筒の口は長さの 0.6 倍くらいの高さ', async () => {
+    const s = await load('boot.glb');
     expect(s.index.length % 3).toBe(0);
     expect(s.uv.length / 2).toBe(s.position.length / 3);
     const [z0, z1] = range(s.position, 2);
@@ -111,16 +131,17 @@ describe("靴の3Dの型", () => {
     expect(agreement(s.position, s.normal, s.index)).toBeGreaterThan(0.9);
   }, 30000);
 
-  it("靴もブーツも右足の型（土踏まずのくびれが +x の側＝足の内側にある）", async () => {
-    for (const file of ["shoe.glb", "boot.glb"]) expect(archSide((await load(file)).position), file).toBeGreaterThan(0.015);
+  it('靴もブーツも右足の型（土踏まずのくびれが +x の側＝足の内側にある）', async () => {
+    for (const file of ['shoe.glb', 'boot.glb'])
+      expect(archSide((await load(file)).position), file).toBeGreaterThan(0.015);
   }, 30000);
 
-  it("足の長さにゆとりを足した長さで置き、左足は右足の鏡写しになる", async () => {
+  it('足の長さにゆとりを足した長さで置き、左足は右足の鏡写しになる', async () => {
     const s = await load();
     const right = fitShoe(s, foot(-0.11), -1);
     const left = fitShoe(s, foot(0.11), 1);
-    const rp = right.getAttribute("position").array as Float32Array;
-    const lp = left.getAttribute("position").array as Float32Array;
+    const rp = right.getAttribute('position').array as Float32Array;
+    const lp = left.getAttribute('position').array as Float32Array;
     const [z0, z1] = range(rp, 2);
     expect(z0).toBeLessThan(-0.02);
     expect(z1).toBeGreaterThan(0.12);
@@ -140,19 +161,19 @@ describe("靴の3Dの型", () => {
     for (const g of [right, left])
       expect(
         agreement(
-          g.getAttribute("position").array,
-          g.getAttribute("normal").array,
+          g.getAttribute('position').array,
+          g.getAttribute('normal').array,
           g.getIndex()!.array,
         ),
       ).toBeGreaterThan(0.9);
   }, 30000);
 
-  it("足が外向きなら、靴も同じ向きに回す", async () => {
+  it('足が外向きなら、靴も同じ向きに回す', async () => {
     const s = await load();
     const f = foot(-0.11);
     // つま先が 0.02 だけ外（-x）へ向いた足
     f.slices = f.slices.map((sl) => ({ ...sl, cx: sl.cx - ((sl.z + 0.02) / 0.14) * 0.02 }));
-    const p = fitShoe(s, f, -1).getAttribute("position").array as Float32Array;
+    const p = fitShoe(s, f, -1).getAttribute('position').array as Float32Array;
     // つま先側（z が大きい）の頂点ほど -x に寄る
     let front = 0;
     let nf = 0;
@@ -170,10 +191,10 @@ describe("靴の3Dの型", () => {
     expect(front / nf).toBeLessThan(back / nb - 0.01);
   }, 30000);
 
-  it("高さの変え方：履き口より上は低く、革靴は底を薄くする。ブーツは変えない", () => {
-    const sneakers = shoeLift("sneakers");
-    const leather = shoeLift("leather");
-    const boots = shoeLift("boots");
+  it('高さの変え方：履き口より上は低く、革靴は底を薄くする。ブーツは変えない', () => {
+    const sneakers = shoeLift('sneakers');
+    const leather = shoeLift('leather');
+    const boots = shoeLift('boots');
     for (let y = 0; y < 0.7; y += 0.05) expect(boots(y)).toBe(y);
     expect(sneakers(0.2)).toBe(0.2);
     expect(sneakers(0.5)).toBeLessThan(0.45);
@@ -208,7 +229,10 @@ function cutAt(
       const yb = pos[b * 3 + 1] - h;
       if (ya * yb > 0 || ya === yb) continue;
       const t = ya / (ya - yb);
-      ends.push(pos[a * 3] + (pos[b * 3] - pos[a * 3]) * t, pos[a * 3 + 2] + (pos[b * 3 + 2] - pos[a * 3 + 2]) * t);
+      ends.push(
+        pos[a * 3] + (pos[b * 3] - pos[a * 3]) * t,
+        pos[a * 3 + 2] + (pos[b * 3 + 2] - pos[a * 3 + 2]) * t,
+      );
     }
     if (ends.length < 4) continue;
     const n = Math.ceil(Math.hypot(ends[2] - ends[0], ends[3] - ends[1]) / 0.0005);
@@ -232,12 +256,20 @@ function farthest(pts: number[], c: [number, number]): Float32Array {
   return r;
 }
 
-describe("ブーツをはかせる", () => {
+describe('ブーツをはかせる', () => {
   // 写真で測った体型（warp）では体重で脚の太さが大きく変わる。身長・体重だけの標準体型も見る
   const bodies = [
-    { name: "細い脚", profile: { heightCm: 158, weightKg: 42, fit: "womens" as const }, warp: true },
-    { name: "太い脚", profile: { heightCm: 172, weightKg: 100, fit: "mens" as const }, warp: true },
-    { name: "標準体型", profile: { heightCm: 165, weightKg: 58, fit: "womens" as const }, warp: false },
+    {
+      name: '細い脚',
+      profile: { heightCm: 158, weightKg: 42, fit: 'womens' as const },
+      warp: true,
+    },
+    { name: '太い脚', profile: { heightCm: 172, weightKg: 100, fit: 'mens' as const }, warp: true },
+    {
+      name: '標準体型',
+      profile: { heightCm: 165, weightKg: 58, fit: 'womens' as const },
+      warp: false,
+    },
   ];
 
   /**
@@ -246,21 +278,29 @@ describe("ブーツをはかせる", () => {
    */
   function eachCut(
     human: Human,
-    fit: Figure["fit"],
-    geos: { getAttribute(n: "position"): { array: ArrayLike<number> }; getIndex(): { array: ArrayLike<number> } | null }[],
+    fit: Figure['fit'],
+    geos: {
+      getAttribute(n: 'position'): { array: ArrayLike<number> };
+      getIndex(): { array: ArrayLike<number> } | null;
+    }[],
     pants: { pos: ArrayLike<number>; index: ArrayLike<number> }[],
     check: (leg: Float32Array, boot: Float32Array, pants: [number, number][]) => void,
   ) {
     const parts = human.body.parts;
     for (const s of [0, 1] as const) {
       const sign = s === 0 ? -1 : 1;
-      const P = geos[s].getAttribute("position").array;
+      const P = geos[s].getAttribute('position').array;
       const I = geos[s].getIndex()!.array;
       let top = -Infinity;
       for (let i = 1; i < P.length; i += 3) top = Math.max(top, P[i]);
       const onLeg = (i: number) => parts[i * 4 + 2] >= 0.5 && Math.sign(fit.body[i * 3]) === sign;
       for (let h = fit.marks.foot[s].ankle[1] + 0.02; h < top - 0.004; h += 0.006) {
-        const leg = cutAt(fit.body, human.body.index, h, (a, b, c) => onLeg(a) && onLeg(b) && onLeg(c));
+        const leg = cutAt(
+          fit.body,
+          human.body.index,
+          h,
+          (a, b, c) => onLeg(a) && onLeg(b) && onLeg(c),
+        );
         if (!leg.length) continue;
         let x0 = Infinity;
         let x1 = -Infinity;
@@ -277,25 +317,29 @@ describe("ブーツをはかせる", () => {
         for (const p of pants) {
           const pts = cutAt(p.pos, p.index, h);
           for (let i = 0; i < pts.length; i += 2)
-            if (Math.sign(pts[i]) === sign) around.push([Math.hypot(pts[i] - c[0], pts[i + 1] - c[1]), sector(pts[i], pts[i + 1], c)]);
+            if (Math.sign(pts[i]) === sign)
+              around.push([
+                Math.hypot(pts[i] - c[0], pts[i + 1] - c[1]),
+                sector(pts[i], pts[i + 1], c),
+              ]);
         }
         check(farthest(leg, c), farthest(cutAt(P, I, h), c), around);
       }
     }
   }
 
-  it("細い脚でも太い脚でも、脚がブーツの筒の中に収まり、細いパンツのすそは筒の外にかぶさる", async () => {
-    const human = await parseHuman(asset("human.glb"));
-    const model = await load("boot.glb");
-    const slim = { kind: "pants" as const, width: "slim" as const, length: "full" as const };
+  it('細い脚でも太い脚でも、脚がブーツの筒の中に収まり、細いパンツのすそは筒の外にかぶさる', async () => {
+    const human = await parseHuman(asset('human.glb'));
+    const model = await load('boot.glb');
+    const slim = { kind: 'pants' as const, width: 'slim' as const, length: 'full' as const };
     for (const { name, profile, warp } of bodies) {
       const fit = fitHuman(human, defaultScan(profile), profile, { warp });
       const fig: Figure = { human, fit, boot: { model } as unknown as ShoeAsset };
-      const { geos, room } = fitShoes(fig, model, "boots");
+      const { geos, room } = fitShoes(fig, model, 'boots');
       expect(room, name).toBeDefined();
       const piecesOf = (shoeRoom?: typeof room) =>
         garmentPieces(human, fit, slim, { shoeRoom }).map((p) => ({
-          pos: p.geometry.getAttribute("position").array,
+          pos: p.geometry.getAttribute('position').array,
           index: p.geometry.getIndex()!.array,
         }));
       // 脚がブーツの外に出ている量・パンツがブーツの中に入っている量の、いちばん大きいもの。
@@ -329,19 +373,19 @@ describe("ブーツをはかせる", () => {
     }
   }, 60000);
 
-  it("ブーツ以外の靴は筒を広げず、パンツのすそもよけない", async () => {
-    const human = await parseHuman(asset("human.glb"));
+  it('ブーツ以外の靴は筒を広げず、パンツのすそもよけない', async () => {
+    const human = await parseHuman(asset('human.glb'));
     const model = await load();
     const { profile, warp } = bodies[1];
     const fit = fitHuman(human, defaultScan(profile), profile, { warp });
     const fig: Figure = { human, fit, shoe: { model } as unknown as ShoeAsset };
-    const { geos, room } = fitShoes(fig, model, "sneakers");
+    const { geos, room } = fitShoes(fig, model, 'sneakers');
     expect(room).toBeUndefined();
     expect(geos.length).toBe(2);
   }, 60000);
 });
 
-describe("サンダルのベルト", () => {
+describe('サンダルのベルト', () => {
   // 足の切り口：底（y=0.01）の上の、幅 0.04・高さ 0.02 の半だ円。x=0.005 のあたりに指のすき間のくぼみ（深さ 0.004）
   const floor = 0.01;
   const arc = (x: number) => floor + 0.02 * Math.sqrt(Math.max(0, 1 - (x / 0.02) ** 2));
@@ -362,17 +406,18 @@ describe("サンダルのベルト", () => {
     return best;
   };
 
-  it("足の上を、くぼみに入らずに通り、両はしは底の中に入る", () => {
+  it('足の上を、くぼみに入らずに通り、両はしは底の中に入る', () => {
     expect(path.length).toBeGreaterThan(10);
     expect(path[0][1]).toBeLessThan(floor);
     expect(path[path.length - 1][1]).toBeLessThan(floor);
     // 足の上側のどの点よりも、ベルトの厚みの半分以上は上を通る
-    for (let x = -0.018; x <= 0.018; x += 0.001) expect(yAt(x)).toBeGreaterThan(arc(x) + STRAP.thick / 2);
+    for (let x = -0.018; x <= 0.018; x += 0.001)
+      expect(yAt(x)).toBeGreaterThan(arc(x) + STRAP.thick / 2);
     // 指のすき間のくぼみには沈まない（くぼみのない形の上を通る）
     expect(yAt(0.005)).toBeGreaterThan(arc(0.005) + STRAP.thick / 2);
   });
 
-  it("角が丸く、なめらかに曲がる", () => {
+  it('角が丸く、なめらかに曲がる', () => {
     let worst = 0;
     for (let i = 1; i + 1 < path.length; i++) {
       const a = Math.atan2(path[i][1] - path[i - 1][1], path[i][0] - path[i - 1][0]);
@@ -385,8 +430,8 @@ describe("サンダルのベルト", () => {
   });
 });
 
-describe("重ね着", () => {
-  it("上に着る服を、下に着た服より外へ出す（下の服がない高さは動かさない）", () => {
+describe('重ね着', () => {
+  it('上に着る服を、下に着た服より外へ出す（下の服がない高さは動かさない）', () => {
     const layers = new Layers(() => 0);
     // 半径 0.1 の筒（y 0.4〜0.6）を下に着た服として覚える
     const pos: number[] = [];

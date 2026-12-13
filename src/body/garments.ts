@@ -1,14 +1,13 @@
 // 服のメッシュを、体にぴったり沿った「タイツ」「スカート」のメッシュ（human.glb）から切り出して作る。
 // 裾・襟・袖の長さで切り、体から少し離し（ゆとり）、胸やおなかのいちばん出たところから下はまっすぐ垂らす。
-import * as THREE from "three";
-import type { LookShape } from "../domain/look";
-import type { Neck } from "../domain/look";
-import { gridAt, type AlignGrid } from "./align";
-import { buildCollar } from "./collar";
-import type { Aux, Fitted, Human, HumanMesh, Marks, V3 } from "./human";
+import * as THREE from 'three';
+import type { LookShape } from '../domain/look';
+import type { Neck } from '../domain/look';
+import { gridAt, type AlignGrid } from './align';
+import { buildCollar } from './collar';
+import type { Aux, Fitted, Human, HumanMesh, Marks, V3 } from './human';
 
-const clamp = (v: number, lo: number, hi: number) =>
-  Math.min(hi, Math.max(lo, v));
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (t: number) => {
   const u = clamp(t, 0, 1);
@@ -47,10 +46,7 @@ export interface SwatchPlane {
 }
 
 /** 面ごとの頂点法線（なめらか） */
-export function vertexNormals(
-  pos: Float32Array,
-  index: ArrayLike<number>,
-): Float32Array {
+export function vertexNormals(pos: Float32Array, index: ArrayLike<number>): Float32Array {
   const n = new Float32Array(pos.length);
   for (let f = 0; f < index.length; f += 3) {
     const a = index[f] * 3;
@@ -81,7 +77,10 @@ export function vertexNormals(
 }
 
 /** となりの頂点の一覧（面の辺から）。i のとなりは adj[start[i]] 〜 adj[start[i + 1] - 1]（重なりあり） */
-export function neighbors(index: ArrayLike<number>, n: number): { start: Int32Array; adj: Int32Array } {
+export function neighbors(
+  index: ArrayLike<number>,
+  n: number,
+): { start: Int32Array; adj: Int32Array } {
   const start = new Int32Array(n + 1);
   for (let f = 0; f < index.length; f++) start[index[f] + 1] += 2;
   for (let i = 0; i < n; i++) start[i + 1] += start[i];
@@ -129,9 +128,8 @@ export function smoothNormals(
 }
 
 /** 模様の貼り方：whole は写真を1枚そのまま、swatch は生地の模様を敷き詰める */
-export type UvMode = "whole" | "swatch";
+export type UvMode = 'whole' | 'swatch';
 export type Group = 0 | 1 | 2;
-
 
 /**
  * 重ね着：すでに着た服のいちばん外側を、胴の軸のまわりの角度と高さの区画ごとに覚えておき、
@@ -146,7 +144,7 @@ export class Layers {
   private cell(x: number, y: number, z: number): [number, number, number] {
     const dz = z - this.axisZ(y);
     const sec =
-      ((Math.floor(((Math.atan2(dz, x) / (Math.PI * 2)) + 0.5) * Layers.SECT) % Layers.SECT) +
+      ((Math.floor((Math.atan2(dz, x) / (Math.PI * 2) + 0.5) * Layers.SECT) % Layers.SECT) +
         Layers.SECT) %
       Layers.SECT;
     const yb = clamp(Math.floor(y * Layers.YB), 0, Layers.YB - 1);
@@ -193,7 +191,8 @@ export class Layers {
     for (const db of [-1, 0, 1]) {
       const bb = b + db;
       if (bb < 0 || bb >= Layers.NYB) continue;
-      for (const da of [-1, 0, 1]) need = Math.max(need, this.nk[bb * Layers.NA + ((a + da + Layers.NA) % Layers.NA)]);
+      for (const da of [-1, 0, 1])
+        need = Math.max(need, this.nk[bb * Layers.NA + ((a + da + Layers.NA) % Layers.NA)]);
     }
     return need;
   }
@@ -347,7 +346,8 @@ export function cutPiece(
       const fb = vals[b * stride + 6 + k];
       const t = fa / (fa - fb);
       v = vals.length / stride;
-      for (let e = 0; e < stride; e++) vals.push(lerp(vals[a * stride + e], vals[b * stride + e], t));
+      for (let e = 0; e < stride; e++)
+        vals.push(lerp(vals[a * stride + e], vals[b * stride + e], t));
       vals[v * stride + 6 + k] = 0;
       if (k >= 1 && k - 1 === spec.photoFade?.seam) vals[v * stride + fadeAt] = 1;
       from.push(a, b);
@@ -538,15 +538,14 @@ export function cutPiece(
   }
   const positions = new Float32Array(outPos);
   const all = new Uint32Array([...index[0], ...index[1], ...index[2]]);
-  if (spec.layers)
-    spec.layers.add(positions, all, (j) => !spec.torso || spec.torso(src[j]));
+  if (spec.layers) spec.layers.add(positions, all, (j) => !spec.torso || spec.torso(src[j]));
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-  geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2));
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
   if (spec.photoFade) {
-    geo.setAttribute("photoFade", new THREE.BufferAttribute(new Float32Array(fade), 1));
-    geo.setAttribute("swatchUv", new THREE.BufferAttribute(new Float32Array(fadeUv), 2));
+    geo.setAttribute('photoFade', new THREE.BufferAttribute(new Float32Array(fade), 1));
+    geo.setAttribute('swatchUv', new THREE.BufferAttribute(new Float32Array(fadeUv), 2));
   }
   geo.setIndex(new THREE.BufferAttribute(all, 1));
   geo.addGroup(0, index[0].length, 0);
@@ -579,9 +578,7 @@ function drapeAround(
     const dz = p[i * 3 + 2] - cz;
     const r = Math.hypot(dx, dz);
     const sec =
-      ((Math.floor((Math.atan2(dz, dx) / (Math.PI * 2)) * SECTORS) % SECTORS) +
-        SECTORS) %
-      SECTORS;
+      ((Math.floor((Math.atan2(dz, dx) / (Math.PI * 2)) * SECTORS) % SECTORS) + SECTORS) % SECTORS;
     if (y > startY) {
       maxR[sec] = Math.max(maxR[sec], r);
       continue;
@@ -645,7 +642,8 @@ function bridgeSlices(
     const r = Math.hypot(dx, dz);
     if (r < 1e-6) continue;
     const reach = rayToHull(hull, dx / r, dz / r);
-    if (reach * keepRatio > r) moved.push([i, cx + (dx / r) * reach * keepRatio, cz + (dz / r) * reach * keepRatio]);
+    if (reach * keepRatio > r)
+      moved.push([i, cx + (dx / r) * reach * keepRatio, cz + (dz / r) * reach * keepRatio]);
   }
   // 計算し終えてから動かす（動かした点で次の凸包が変わらないように）
   const out: number[] = [];
@@ -724,13 +722,15 @@ function convexHull(pts: [number, number][]): [number, number][] {
     (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
   const lower: [number, number][] = [];
   for (const p of a) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0)
+      lower.pop();
     lower.push(p);
   }
   const upper: [number, number][] = [];
   for (let i = a.length - 1; i >= 0; i--) {
     const p = a[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0)
+      upper.pop();
     upper.push(p);
   }
   lower.pop();
@@ -786,33 +786,34 @@ interface Ctx {
  * 真横の少し手前で見本だけになる（前と背中の境目も体の上の位置で決めているので、境目ではちょうど見本だけ）。
  * 写真の左右のはしの袖が写っているところ（はしから sleeveBand まで）も見本にする
  */
-function sideFade(ctx: Ctx, pos: Float32Array, seam: number, from: number, to: number): CutSpec["photoFade"] {
+function sideFade(
+  ctx: Ctx,
+  pos: Float32Array,
+  seam: number,
+  from: number,
+  to: number,
+): CutSpec['photoFade'] {
   const { m, sleeveBand: band } = ctx;
   return {
     seam,
     side: (i) => {
-      const a = Math.atan2(Math.abs(pos[i * 3]), pos[i * 3 + 2] - m.torsoCz(pos[i * 3 + 1])) / (Math.PI / 2);
+      const a =
+        Math.atan2(Math.abs(pos[i * 3]), pos[i * 3 + 2] - m.torsoCz(pos[i * 3 + 1])) /
+        (Math.PI / 2);
       return smooth((a - from) / (to - from));
     },
-    band: band > 0 ? (u) => Math.max(smooth((band - u) / 0.08), smooth((u - (1 - band)) / 0.08)) : undefined,
+    band:
+      band > 0
+        ? (u) => Math.max(smooth((band - u) / 0.08), smooth((u - (1 - band)) / 0.08))
+        : undefined,
   };
 }
 
 /** 胴の頂点（腕を除く）。belowY より下だけ */
-function torsoVerts(
-  mesh: HumanMesh,
-  pos: Float32Array,
-  aux: Aux,
-  belowY: number,
-): number[] {
+function torsoVerts(mesh: HumanMesh, pos: Float32Array, aux: Aux, belowY: number): number[] {
   const out: number[] = [];
   for (let i = 0; i < mesh.parts.length / 4; i++) {
-    if (
-      mesh.parts[i * 4 + 1] < 0.5 &&
-      aux.armK[i] < 0.02 &&
-      pos[i * 3 + 1] < belowY
-    )
-      out.push(i);
+    if (mesh.parts[i * 4 + 1] < 0.5 && aux.armK[i] < 0.02 && pos[i * 3 + 1] < belowY) out.push(i);
   }
   return out;
 }
@@ -841,7 +842,10 @@ const NECK_BINS = 64;
 
 /** 首の骨の重み（胴・腕・脚・頭のどれでもない残り） */
 const neckWeight = (mesh: HumanMesh, i: number) =>
-  Math.max(0, 1 - mesh.parts[i * 4] - mesh.parts[i * 4 + 1] - mesh.parts[i * 4 + 2] - mesh.parts[i * 4 + 3]);
+  Math.max(
+    0,
+    1 - mesh.parts[i * 4] - mesh.parts[i * 4 + 1] - mesh.parts[i * 4 + 2] - mesh.parts[i * 4 + 3],
+  );
 
 /** 服の面を正面から見て (x, y) のところの、いちばん手前（dir=1）またはいちばん奥（dir=-1）の z */
 function surfaceZ(
@@ -911,7 +915,8 @@ export function neckline(
       if (ax < m.neckHalfW * 0.6 || ax > m.neckHalfW * 3.5) continue;
       const b = Math.round(ax / 0.004);
       const cur = top.get(b);
-      if (!cur || cloth[i * 3 + 1] > cur[1]) top.set(b, [ax, cloth[i * 3 + 1], neckWeight(mesh, i)]);
+      if (!cur || cloth[i * 3 + 1] > cur[1])
+        top.set(b, [ax, cloth[i * 3 + 1], neckWeight(mesh, i)]);
     }
     prof.push(...[...top.values()].sort((p, q) => p[0] - q[0]));
   }
@@ -921,7 +926,7 @@ export function neckline(
     while (k + 2 < prof.length && prof[k + 1][0] < x) k++;
     const [x0, y0] = prof[k];
     const [x1, y1] = prof[k + 1];
-    return y0 + ((y1 - y0) * clamp((x - x0) / Math.max(1e-6, x1 - x0), 0, 1));
+    return y0 + (y1 - y0) * clamp((x - x0) / Math.max(1e-6, x1 - x0), 0, 1);
   };
   let rS = m.neckHalfW + 0.02;
   for (let k = 1; k < prof.length; k++) {
@@ -969,8 +974,8 @@ export function neckline(
     const [a1, q1] = samples[Math.min(samples.length - 1, k + 1)];
     table[b] = a <= a0 ? q0 : a >= a1 ? q1 : q0 + ((q1 - q0) * (a - a0)) / (a1 - a0);
   }
-  const front: V3 = [0, fy, (surfaceZ(cloth, mesh.index, body, 0, fy, 1) ?? cz + 0.05)];
-  const back: V3 = [0, by, (surfaceZ(cloth, mesh.index, body, 0, by, -1) ?? cz - 0.05)];
+  const front: V3 = [0, fy, surfaceZ(cloth, mesh.index, body, 0, fy, 1) ?? cz + 0.05];
+  const back: V3 = [0, by, surfaceZ(cloth, mesh.index, body, 0, by, -1) ?? cz - 0.05];
   return {
     cz,
     front,
@@ -987,7 +992,12 @@ export function neckline(
 }
 
 /** えりの形ごとの、えりぐりの深さ（前をのどの下のくぼみから下げる）・広さ（横を首の付け根から外へ）・後ろの深さ */
-const NECKLINE: Record<"top" | "outer" | "dress", Partial<Record<Neck, { drop: number; open: number; back?: number; v?: boolean }>> & { default: { drop: number; open: number } }> = {
+const NECKLINE: Record<
+  'top' | 'outer' | 'dress',
+  Partial<Record<Neck, { drop: number; open: number; back?: number; v?: boolean }>> & {
+    default: { drop: number; open: number };
+  }
+> = {
   top: {
     default: { drop: 0.008, open: 0 },
     plain: { drop: 0.012, open: 0.003 },
@@ -1067,9 +1077,7 @@ function upperPiece(
       (i) => pos[i * 3],
     ],
     classify: ([arm, front, left]) =>
-      arm
-        ? { g: 2, chart: left ? 1 : 0 }
-        : { g: opts.swatchBody || !front ? 1 : 0, chart: 0 },
+      arm ? { g: 2, chart: left ? 1 : 0 } : { g: opts.swatchBody || !front ? 1 : 0, chart: 0 },
     swatchUv: (i, g, chart) => {
       if (g === 2) {
         // 腕のまわり（上腕は太く、手首は細い）と、肩からの長さ。
@@ -1108,7 +1116,7 @@ function upperPiece(
   };
   const geometry = cutPiece(mesh, pos, spec);
   if (!geometry) return [];
-  const out: Piece[] = [{ geometry, body: opts.swatchBody ? "swatch" : "whole" }];
+  const out: Piece[] = [{ geometry, body: opts.swatchBody ? 'swatch' : 'whole' }];
   // えり：えりぐりのふちに沿って作り、重ね着の上の服がえりの外に来るように覚える
   const bodyMesh = human.body;
   const layers = ctx.layers;
@@ -1124,11 +1132,11 @@ function upperPiece(
   });
   if (collar) {
     if (layers) {
-      const cp = collar.getAttribute("position").array as Float32Array;
+      const cp = collar.getAttribute('position').array as Float32Array;
       layers.addNeck(cp, m.neckCz);
       layers.add(cp, collar.getIndex()!.array, () => true);
     }
-    out.push({ geometry: collar, body: "swatch" });
+    out.push({ geometry: collar, body: 'swatch' });
   }
   return out;
 }
@@ -1164,7 +1172,7 @@ function skirtPiece(
     layers: ctx.layers,
   };
   const geometry = cutPiece(mesh, pos, spec);
-  return geometry && { geometry, body: opts.swatchBody ? "swatch" : "whole" };
+  return geometry && { geometry, body: opts.swatchBody ? 'swatch' : 'whole' };
 }
 
 /**
@@ -1238,21 +1246,10 @@ function pantsPiece(
         for (const s of [0, 1] as const) {
           const verts: number[] = [];
           for (let i = 0; i < mesh.parts.length / 4; i++) {
-            if (
-              mesh.parts[i * 4 + 2] >= 0.5 &&
-              legT(i) >= 0.08 &&
-              (pos[i * 3] < 0 ? 0 : 1) === s
-            )
+            if (mesh.parts[i * 4 + 2] >= 0.5 && legT(i) >= 0.08 && (pos[i * 3] < 0 ? 0 : 1) === s)
               verts.push(i);
           }
-          drapeAround(
-            p,
-            verts,
-            legAxis(s),
-            lerp(m.crotchY, m.ankleY, 0.2),
-            opts.drape,
-            0.002,
-          );
+          drapeAround(p, verts, legAxis(s), lerp(m.crotchY, m.ankleY, 0.2), opts.drape, 0.002);
         }
       if (opts.room) overShoes(p, opts.room);
     },
@@ -1260,14 +1257,11 @@ function pantsPiece(
     torso: (i) => mesh.parts[i * 4 + 1] < 0.5,
   };
   const geometry = cutPiece(mesh, pos, spec);
-  return geometry && { geometry, body: "swatch" };
+  return geometry && { geometry, body: 'swatch' };
 }
 
 /** 下着がわりの薄い一枚（体の3Dだけを見るときや、服が足りないとき用） */
-export function underwear(
-  human: Human,
-  fit: Fitted,
-): THREE.BufferGeometry | undefined {
+export function underwear(human: Human, fit: Fitted): THREE.BufferGeometry | undefined {
   const m = fit.marks;
   const mesh = human.tights;
   const pos = fit.tights;
@@ -1306,7 +1300,7 @@ export function garmentPieces(
 ): Piece[] {
   const m = fit.marks;
   // 生地の見本の大きさ：写真の中で見本が基準の幅（胴の幅、ボトムスは腰の幅）の何倍かを、3Dの同じ幅に掛ける
-  const lower = shape.kind === "pants" || shape.kind === "skirt";
+  const lower = shape.kind === 'pants' || shape.kind === 'skirt';
   const ref = lower ? m.torsoWidth(m.hipY) : m.torsoWidth(m.chestY);
   const toTile = (f: [number, number] | undefined): [number, number] => {
     const [fx, fy] = f ?? [0.3, 0.3];
@@ -1318,7 +1312,9 @@ export function garmentPieces(
   // ハンガーにかけた写真は袖が胴の脇に垂れて写り、胴の範囲が服の幅いっぱいに見つかる。
   // 長袖の服でそうなっていたら、写真の左右のはし（袖が写っているところ）は生地の見本にする
   const longSleeves =
-    shape.kind === "outer" ? shape.sleeve !== "none" : (shape.kind === "top" || shape.kind === "dress") && shape.sleeve === "long";
+    shape.kind === 'outer'
+      ? shape.sleeve !== 'none'
+      : (shape.kind === 'top' || shape.kind === 'dress') && shape.sleeve === 'long';
   const ctx: Ctx = {
     human,
     fit,
@@ -1329,8 +1325,8 @@ export function garmentPieces(
     match: photo.swatchMatch,
     sleeveBand: longSleeves && photo.bodyU ? 0.24 * smooth((bu1 - bu0 - 0.72) / 0.14) : 0,
   };
-  const sleeveLen = (s: "none" | "short" | "long") =>
-    s === "none" ? 0.04 : s === "short" ? 0.3 : 0.96;
+  const sleeveLen = (s: 'none' | 'short' | 'long') =>
+    s === 'none' ? 0.04 : s === 'short' ? 0.3 : 0.96;
   /** 写真から見本へ切り替える向きの範囲。上着は写真のはしに影や厚みが写りやすいので、早めに切り替える */
   const TOP_FADE: [number, number] = [0.68, 0.95];
   const OUTER_FADE: [number, number] = [0.6, 0.94];
@@ -1346,14 +1342,14 @@ export function garmentPieces(
     ];
   };
   switch (shape.kind) {
-    case "top": {
+    case 'top': {
       const hemY =
-        shape.hem === "short"
+        shape.hem === 'short'
           ? m.waistY
-          : shape.hem === "long"
+          : shape.hem === 'long'
             ? m.crotchY - 0.07
             : m.crotchY + 0.015;
-      const neck = shape.neck ?? "crew";
+      const neck = shape.neck ?? 'crew';
       return upperPiece(ctx, {
         hemY,
         sleeve: sleeveLen(shape.sleeve),
@@ -1365,14 +1361,14 @@ export function garmentPieces(
         fade: TOP_FADE,
       });
     }
-    case "outer": {
+    case 'outer': {
       const ease = shape.puffy ? 0.032 : 0.017;
       // ベストは袖なし（袖ぐりまで）
-      const sleeve = shape.sleeve === "none" ? sleeveLen("none") : 0.97;
-      const neck = shape.neck ?? "stand";
+      const sleeve = shape.sleeve === 'none' ? sleeveLen('none') : 0.97;
+      const neck = shape.neck ?? 'stand';
       const neckline = NECKLINE.outer[neck] ?? NECKLINE.outer.default;
       const pieces: (Piece | undefined)[] = [];
-      if (shape.length === "short")
+      if (shape.length === 'short')
         pieces.push(
           ...upperPiece(ctx, {
             hemY: m.crotchY - 0.01,
@@ -1387,8 +1383,7 @@ export function garmentPieces(
           }),
         );
       else {
-        const hemY =
-          shape.length === "middle" ? m.crotchY - 0.17 : m.crotchY - 0.3;
+        const hemY = shape.length === 'middle' ? m.crotchY - 0.17 : m.crotchY - 0.3;
         const upperHem = m.crotchY + 0.02;
         const [upRect, lowRect] = split(upperHem, hemY);
         pieces.push(
@@ -1417,11 +1412,11 @@ export function garmentPieces(
       }
       return pieces.filter((p): p is Piece => !!p);
     }
-    case "dress": {
-      const hemY = shape.length === "long" ? m.crotchY - 0.36 : m.crotchY - 0.2;
+    case 'dress': {
+      const hemY = shape.length === 'long' ? m.crotchY - 0.36 : m.crotchY - 0.2;
       const upperHem = m.crotchY + 0.02;
       const [upRect, lowRect] = split(upperHem, hemY);
-      const neck = shape.neck ?? "plain";
+      const neck = shape.neck ?? 'plain';
       const upper = upperPiece(ctx, {
         hemY: upperHem,
         sleeve: sleeveLen(shape.sleeve),
@@ -1444,22 +1439,22 @@ export function garmentPieces(
         }),
       ].filter((p): p is Piece => !!p);
     }
-    case "skirt": {
+    case 'skirt': {
       const hemY =
-        shape.length === "mini"
+        shape.length === 'mini'
           ? m.crotchY - 0.08
-          : shape.length === "knee"
+          : shape.length === 'knee'
             ? m.crotchY - 0.22
             : m.crotchY - 0.4;
       const piece = skirtPiece(ctx, { hemY, ease: 0.006, flare: 0.08, fade: TOP_FADE });
       return piece ? [piece] : [];
     }
-    case "pants": {
-      const to = shape.length === "short" ? 0.28 : 0.985;
+    case 'pants': {
+      const to = shape.length === 'short' ? 0.28 : 0.985;
       const base =
-        shape.width === "wide"
+        shape.width === 'wide'
           ? (t: number) => 0.01 + t * 0.014
-          : shape.width === "slim"
+          : shape.width === 'slim'
             ? () => 0.004
             : (t: number) => 0.006 + t * 0.004;
       // 長いパンツは、すそを少し広げて靴の履き口にかぶせる（靴の上に布が乗るように）
@@ -1473,13 +1468,12 @@ export function garmentPieces(
       const piece = pantsPiece(ctx, {
         to,
         ease,
-        drape:
-          shape.width === "wide" ? 0.97 : shape.width === "regular" ? 0.9 : 0,
+        drape: shape.width === 'wide' ? 0.97 : shape.width === 'regular' ? 0.9 : 0,
         room: to > 0.9 ? photo.shoeRoom : undefined,
       });
       return piece ? [piece] : [];
     }
-    case "shoes":
+    case 'shoes':
       return [];
   }
 }

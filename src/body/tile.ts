@@ -147,7 +147,9 @@ function shiftErrors(img: Rgba): { err: Float32Array; best: number; lmin: number
         const i = (y * n + x) * 4;
         const j = i + L * 4;
         s +=
-          (data[i] - data[j]) ** 2 + (data[i + 1] - data[j + 1]) ** 2 + (data[i + 2] - data[j + 2]) ** 2;
+          (data[i] - data[j]) ** 2 +
+          (data[i + 1] - data[j + 1]) ** 2 +
+          (data[i + 2] - data[j + 2]) ** 2;
       }
     err[L] = s / (o * h) / spread;
     best = Math.min(best, err[L]);
@@ -186,7 +188,9 @@ function wrapX(img: Rgba): Rgba {
       const i = (y * n + x) * 4;
       const j = i + L * 4;
       cost[y * o + x] =
-        (data[i] - data[j]) ** 2 + (data[i + 1] - data[j + 1]) ** 2 + (data[i + 2] - data[j + 2]) ** 2;
+        (data[i] - data[j]) ** 2 +
+        (data[i + 1] - data[j + 1]) ** 2 +
+        (data[i + 2] - data[j + 2]) ** 2;
     }
   // 上から下へ、差の合計がいちばん小さい切り替えの道すじ（1行で左右に1画素まで動ける）
   const acc = new Float32Array(o * h);
@@ -223,7 +227,8 @@ function wrapX(img: Rgba): Rgba {
       const i = (y * n + x) * 4;
       const j = i + L * 4;
       const d = (y * L + x) * 4;
-      for (let c = 0; c < 4; c++) out[d + c] = a >= 1 ? data[i + c] : data[i + c] * a + data[j + c] * (1 - a);
+      for (let c = 0; c < 4; c++)
+        out[d + c] = a >= 1 ? data[i + c] : data[i + c] * a + data[j + c] * (1 - a);
     }
   return { width: L, height: h, data: out };
 }
