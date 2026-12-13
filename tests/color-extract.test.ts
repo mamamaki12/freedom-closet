@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { dominantColor } from "../src/ai/local/color";
+import { describe, expect, it } from 'vitest';
+import { dominantColor } from '../src/ai/local/color';
 
 function image(w: number, h: number, bg: number[], fg: number[]) {
   const data = new Uint8ClampedArray(w * h * 4);
@@ -12,14 +12,14 @@ function image(w: number, h: number, bg: number[], fg: number[]) {
   return data;
 }
 
-describe("dominantColor", () => {
-  it("白い背景の上の紺の服を紺と判定する", () => {
-    expect(dominantColor(image(40, 40, [245, 245, 240], [30, 45, 92]), 40, 40).name).toBe("navy");
+describe('dominantColor', () => {
+  it('白い背景の上の紺の服を紺と判定する', () => {
+    expect(dominantColor(image(40, 40, [245, 245, 240], [30, 45, 92]), 40, 40).name).toBe('navy');
   });
-  it("床の色（茶）を除いて服の色（白）を選ぶ", () => {
-    expect(dominantColor(image(40, 40, [120, 80, 50], [248, 248, 246]), 40, 40).name).toBe("white");
+  it('床の色（茶）を除いて服の色（白）を選ぶ', () => {
+    expect(dominantColor(image(40, 40, [120, 80, 50], [248, 248, 246]), 40, 40).name).toBe('white');
   });
-  it("服と背景が同じ色でも答えを返す", () => {
-    expect(dominantColor(image(20, 20, [20, 20, 20], [20, 20, 20]), 20, 20).name).toBe("black");
+  it('服と背景が同じ色でも答えを返す', () => {
+    expect(dominantColor(image(20, 20, [20, 20, 20], [20, 20, 20]), 20, 20).name).toBe('black');
   });
 });

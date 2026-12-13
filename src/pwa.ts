@@ -2,8 +2,8 @@
 
 /** 本番ビルドのときだけ Service Worker を登録する（開発中は古い画面が残って紛らわしいため） */
 export function registerServiceWorker(): void {
-  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
-  window.addEventListener("load", () => {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
       // 登録できなくてもアプリは使える
     });
@@ -27,7 +27,7 @@ export async function requestPersistentStorage(): Promise<boolean | undefined> {
 /** ホーム画面から開いているか */
 export function isStandalone(): boolean {
   return (
-    window.matchMedia?.("(display-mode: standalone)").matches ||
+    window.matchMedia?.('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   );
 }

@@ -1,7 +1,7 @@
 // 生地の見本を、写真の柄に重ねる計算（脇で写真から見本へ切り替えるときに、しまが二重にぼやけないように）
-import { describe, expect, it } from "vitest";
-import { alignGrid, gridAt } from "../src/body/align";
-import type { Rgba } from "../src/body/tile";
+import { describe, expect, it } from 'vitest';
+import { alignGrid, gridAt } from '../src/body/align';
+import type { Rgba } from '../src/body/tile';
 
 function image(w: number, h: number, paint: (u: number, v: number) => number): Rgba {
   const data = new Uint8ClampedArray(w * h * 4);
@@ -22,8 +22,8 @@ const stripe = (t: number) => 130 + 90 * Math.cos(2 * Math.PI * 4 * t);
 const base = (u: number, v: number): [number, number] => [u * 2, v * 3];
 const tile = image(64, 64, (_, v) => stripe(v));
 
-describe("見本を写真の柄に重ねる", () => {
-  it("写真のしまが少しずつ曲がっていても、左右の脇それぞれで、しまの位置を追いかけて見本を合わせる", () => {
+describe('見本を写真の柄に重ねる', () => {
+  it('写真のしまが少しずつ曲がっていても、左右の脇それぞれで、しまの位置を追いかけて見本を合わせる', () => {
     // 写真のしまが、上から下へ、左はしま1本分より大きく、右は逆向きにずれていく（まん中の高さではずれなし）
     const drift = (u: number, v: number) => (u < 0.5 ? 0.3 : -0.2) * (v - 0.5);
     const whole = image(256, 256, (u, v) => stripe(base(u, v)[1] + drift(u, v)));
@@ -39,9 +39,14 @@ describe("見本を写真の柄に重ねる", () => {
     }
   });
 
-  it("柄がはっきりしない生地は、ずらさない（表のあいだや外は、となりの点から直線でつなぐ）", () => {
+  it('柄がはっきりしない生地は、ずらさない（表のあいだや外は、となりの点から直線でつなぐ）', () => {
     const flat = image(64, 64, () => 128);
-    const g = alignGrid(image(128, 128, () => 120), flat, base, [0.1, 0.9]);
+    const g = alignGrid(
+      image(128, 128, () => 120),
+      flat,
+      base,
+      [0.1, 0.9],
+    );
     for (const [u, v] of [
       [0.5, 0.5],
       [0.01, 0.995],

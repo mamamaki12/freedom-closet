@@ -1,14 +1,20 @@
-import type { GarmentAnalysis, Pattern } from "../../domain/types";
-import type { AnalyzeOptions, ClosetAI, OutfitInput, PurchaseInput } from "../types";
-import { classifyGarment, DEFAULT_LOCAL_MODEL, modelSeemsDownloaded, prepareClassifier, type Classified } from "./classifier";
-import { extractPalette, readPixels, type Palette } from "./color";
-import { suggestOutfitsLocal } from "./outfits";
-import { suggestPurchasesLocal } from "./purchases";
+import type { GarmentAnalysis, Pattern } from '../../domain/types';
+import type { AnalyzeOptions, ClosetAI, OutfitInput, PurchaseInput } from '../types';
+import {
+  classifyGarment,
+  DEFAULT_LOCAL_MODEL,
+  modelSeemsDownloaded,
+  prepareClassifier,
+  type Classified,
+} from './classifier';
+import { extractPalette, readPixels, type Palette } from './color';
+import { suggestOutfitsLocal } from './outfits';
+import { suggestPurchasesLocal } from './purchases';
 
 /** 端末内だけで動くAI。写真も服の情報も端末の外に出さない。 */
 export class LocalAI implements ClosetAI {
-  readonly id = "local" as const;
-  readonly label = "端末内AI";
+  readonly id = 'local' as const;
+  readonly label = '端末内AI';
   readonly sendsPhotosOffDevice = false;
 
   constructor(private readonly modelId: string = DEFAULT_LOCAL_MODEL) {}
@@ -21,7 +27,7 @@ export class LocalAI implements ClosetAI {
   /** 初回だけ、モデルのダウンロードがあることを先に知らせる（モバイル回線で気づかずに使わないように） */
   setupNote(): string | undefined {
     if (modelSeemsDownloaded(this.modelId)) return undefined;
-    return "はじめて判定するときだけ、判定用のAI（端末によって約90〜180MB）をダウンロードします。Wi-Fiにつながっているときがおすすめです。";
+    return 'はじめて判定するときだけ、判定用のAI（端末によって約90〜180MB）をダウンロードします。Wi-Fiにつながっているときがおすすめです。';
   }
 
   async analyzeGarment(photo: Blob, options?: AnalyzeOptions): Promise<GarmentAnalysis> {
@@ -59,13 +65,15 @@ export class LocalAI implements ClosetAI {
 }
 
 /** 色の分析だけから分かること（モデルなしでも使う） */
-function combine(palette: Palette): Pick<GarmentAnalysis, "color" | "colorHex" | "subColor" | "pattern"> {
+function combine(
+  palette: Palette,
+): Pick<GarmentAnalysis, 'color' | 'colorHex' | 'subColor' | 'pattern'> {
   const [first, second] = palette.colors;
   return {
     color: first.name,
     colorHex: first.hex,
     subColor: palette.multiColor && second ? second.name : undefined,
-    pattern: palette.multiColor ? "print" : undefined,
+    pattern: palette.multiColor ? 'print' : undefined,
   };
 }
 
@@ -83,18 +91,25 @@ export function mergeAnalysis(classified: Classified, palette: Palette): Garment
   const { types, patterns } = classified;
   const top = types[0];
 
-  const solid = patterns.find((p) => p.pattern === "solid")?.score ?? 0;
-  const bestPattern = patterns.find((p) => p.pattern !== "solid");
+  const solid = patterns.find((p) => p.pattern === 'solid')?.score ?? 0;
+  const bestPattern = patterns.find((p) => p.pattern !== 'solid');
   let pattern: Pattern | undefined;
   if (bestPattern && bestPattern.score - solid >= PATTERN_MARGIN) pattern = bestPattern.pattern;
-  else if (palette.multiColor) pattern = "print";
-  else pattern = "solid";
+  else if (palette.multiColor) pattern = 'print';
+  else pattern = 'solid';
 
   const [first, second] = palette.colors;
-  const subColor = second && (palette.multiColor || pattern !== "solid") && second.name !== first.name ? second.name : undefined;
+  const subColor =
+    second && (palette.multiColor || pattern !== 'solid') && second.name !== first.name
+      ? second.name
+      : undefined;
 
   const candidates = types
-    .flatMap((r) => (r.label.category ? [{ category: r.label.category, subType: r.label.subType, score: r.score }] : []))
+    .flatMap((r) =>
+      r.label.category
+        ? [{ category: r.label.category, subType: r.label.subType, score: r.score }]
+        : [],
+    )
     .slice(0, 5);
   const base = { color: first.name, colorHex: first.hex, pattern, subColor, candidates };
 
@@ -104,10 +119,12 @@ export function mergeAnalysis(classified: Classified, palette: Palette): Garment
       category: null,
       subType: null,
       confidence: 0,
-      warning: "服ではないもの（帽子やバッグなど）に見えました。服なら種類を選んでください。",
+      warning: '服ではないもの（帽子やバッグなど）に見えました。服なら種類を選んでください。',
     };
   }
-  const sameCategory = types.filter((r) => r.label.category === top.label.category).reduce((s, r) => s + r.score, 0);
-  const confidence = Math.min(1, sameCategory) * (pattern !== "solid" ? 0.85 : 1);
+  const sameCategory = types
+    .filter((r) => r.label.category === top.label.category)
+    .reduce((s, r) => s + r.score, 0);
+  const confidence = Math.min(1, sameCategory) * (pattern !== 'solid' ? 0.85 : 1);
   return { ...base, category: top.label.category, subType: top.label.subType, confidence };
 }

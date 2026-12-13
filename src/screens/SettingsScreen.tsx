@@ -1,12 +1,12 @@
-import { Bot, ChevronRight, Cloud, Scale, Smartphone } from "lucide-react";
-import type { ReactNode } from "react";
-import type { AISettings } from "../ai";
-import { ICON } from "../components/icons";
-import type { BodyScan } from "../body/types";
-import type { Profile } from "../domain/profile";
-import { BodyModelPanel } from "./BodyModelPanel";
-import { AccuracyPanel } from "./AccuracyPanel";
-import { ProfilePanel } from "./ProfilePanel";
+import { Bot, ChevronRight, Cloud, Scale, Smartphone } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { AISettings } from '../ai';
+import { ICON } from '../components/icons';
+import type { BodyScan } from '../body/types';
+import type { Profile } from '../domain/profile';
+import { BodyModelPanel } from './BodyModelPanel';
+import { AccuracyPanel } from './AccuracyPanel';
+import { ProfilePanel } from './ProfilePanel';
 
 export function SettingsScreen({
   settings,
@@ -32,7 +32,12 @@ export function SettingsScreen({
     <section className="panel">
       <h2>設定</h2>
       <ProfilePanel profile={profile} onChange={onProfileChange} />
-      <BodyModelPanel profile={profile} scan={bodyScan} onScan={onScanBody} onDelete={onDeleteBodyScan} />
+      <BodyModelPanel
+        profile={profile}
+        scan={bodyScan}
+        onScan={onScanBody}
+        onDelete={onDeleteBodyScan}
+      />
       <fieldset>
         <legend className="with-icon">
           <Bot {...ICON} />
@@ -42,8 +47,8 @@ export function SettingsScreen({
           <input
             type="radio"
             name="provider"
-            checked={settings.provider === "local"}
-            onChange={() => onChange({ ...settings, provider: "local" })}
+            checked={settings.provider === 'local'}
+            onChange={() => onChange({ ...settings, provider: 'local' })}
           />
           <span>
             <strong className="with-icon">
@@ -58,8 +63,8 @@ export function SettingsScreen({
           <input
             type="radio"
             name="provider"
-            checked={settings.provider === "claude"}
-            onChange={() => onChange({ ...settings, provider: "claude" })}
+            checked={settings.provider === 'claude'}
+            onChange={() => onChange({ ...settings, provider: 'claude' })}
           />
           <span>
             <strong className="with-icon">
@@ -67,12 +72,13 @@ export function SettingsScreen({
               Claude API
             </strong>
             <br />
-            判定と提案をClaudeが行います。<strong>服を判定するとき、その写真が中継サーバー経由でAnthropicに送られます。</strong>
+            判定と提案をClaudeが行います。
+            <strong>服を判定するとき、その写真が中継サーバー経由でAnthropicに送られます。</strong>
             コーデ・買い足しの提案では、写真ではなく登録した種類・色などの情報だけを送ります。
           </span>
         </label>
       </fieldset>
-      {settings.provider === "claude" && (
+      {settings.provider === 'claude' && (
         <label className="radio">
           <input
             type="checkbox"
@@ -82,7 +88,7 @@ export function SettingsScreen({
           <span>Claudeにつながらないときは端末内AIで続ける</span>
         </label>
       )}
-      {settings.provider === "claude" && (
+      {settings.provider === 'claude' && (
         <label className="field">
           中継サーバーの合言葉（決めたときだけ）
           <input
@@ -90,11 +96,13 @@ export function SettingsScreen({
             type="password"
             autoComplete="off"
             spellCheck={false}
-            value={settings.accessCode ?? ""}
+            value={settings.accessCode ?? ''}
             onChange={(e) => onChange({ ...settings, accessCode: e.target.value })}
             maxLength={200}
           />
-          <span className="hint">合言葉はこの端末の中にだけ保存し、中継サーバーに送るときだけ使います。</span>
+          <span className="hint">
+            合言葉はこの端末の中にだけ保存し、中継サーバーに送るときだけ使います。
+          </span>
         </label>
       )}
       <AccuracyPanel />
@@ -118,7 +126,11 @@ function Credits() {
         <li>
           <div>
             3Dのマネキン：
-            <a href="https://github.com/makehumancommunity/makehuman" target="_blank" rel="noreferrer">
+            <a
+              href="https://github.com/makehumancommunity/makehuman"
+              target="_blank"
+              rel="noreferrer"
+            >
               MakeHuman
             </a>
             （CC0 1.0）

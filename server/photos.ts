@@ -1,8 +1,13 @@
 // 似た着こなしの写真を、写真サイト（Pexels）の公式APIで探す。
 // APIキーはサーバーにだけ置く（PEXELS_API_KEY）。写真はPexelsのURLのまま表示し、アプリには保存しない。
 // 利用規約：https://www.pexels.com/api/documentation/ （出典のPexelsと撮影者を表示する）
-import { lookQuery } from "../src/domain/look";
-import { lookPhotoSchema, type LookPhoto, type LookPhotosRequest, type LookPhotosResult } from "../src/ai/schemas";
+import { lookQuery } from '../src/domain/look';
+import {
+  lookPhotoSchema,
+  type LookPhoto,
+  type LookPhotosRequest,
+  type LookPhotosResult,
+} from '../src/ai/schemas';
 
 export class PhotosNotConfiguredError extends Error {}
 export class PhotosUpstreamError extends Error {}
@@ -29,20 +34,24 @@ export async function searchLookPhotos(
   apiKey = process.env.PEXELS_API_KEY,
   fetchImpl: Fetch = fetch,
 ): Promise<LookPhotosResult> {
-  if (!apiKey) throw new PhotosNotConfiguredError("写真検索のAPIキー（PEXELS_API_KEY）がありません");
+  if (!apiKey)
+    throw new PhotosNotConfiguredError('写真検索のAPIキー（PEXELS_API_KEY）がありません');
   const query = lookQuery(input.items, { fit: input.fit });
-  const source = { name: "Pexels", url: "https://www.pexels.com" };
+  const source = { name: 'Pexels', url: 'https://www.pexels.com' };
 
   const hit = cache.get(query);
   if (hit && Date.now() - hit.at < CACHE_MS) return { query, photos: hit.photos, source };
 
-  const url = new URL("https://api.pexels.com/v1/search");
-  url.searchParams.set("query", query);
-  url.searchParams.set("orientation", "portrait");
-  url.searchParams.set("per_page", "6");
+  const url = new URL('https://api.pexels.com/v1/search');
+  url.searchParams.set('query', query);
+  url.searchParams.set('orientation', 'portrait');
+  url.searchParams.set('per_page', '6');
   let body: { photos?: PexelsPhoto[] };
   try {
-    const res = await fetchImpl(url, { headers: { authorization: apiKey }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetchImpl(url, {
+      headers: { authorization: apiKey },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
     if (!res.ok) throw new PhotosUpstreamError(`Pexels ${res.status}`);
     body = (await res.json()) as { photos?: PexelsPhoto[] };
   } catch (e) {

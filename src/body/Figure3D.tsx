@@ -1,23 +1,23 @@
 // 3Dのマネキンに服を着せた「着たときのイメージ」。一覧では画像にして軽くし、タップで指で回して見られる。
-import { Rotate3d, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { OutfitFigure } from "../components/OutfitFigure";
-import { bodyShape } from "../domain/look";
-import type { Profile } from "../domain/profile";
-import type { Garment } from "../domain/types";
-import { defaultScan } from "./measure";
-import type { BodyScan } from "./types";
+import { Rotate3d, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { OutfitFigure } from '../components/OutfitFigure';
+import { bodyShape } from '../domain/look';
+import type { Profile } from '../domain/profile';
+import type { Garment } from '../domain/types';
+import { defaultScan } from './measure';
+import type { BodyScan } from './types';
 
 /** three.js は大きいので、使うときに読み込む */
-const load = () => import("./render3d");
+const load = () => import('./render3d');
 
 let webgl: boolean | undefined;
 function canUse3D(): boolean {
   if (webgl === undefined) {
     try {
-      const c = document.createElement("canvas");
-      webgl = !!(c.getContext("webgl2") || c.getContext("webgl"));
+      const c = document.createElement('canvas');
+      webgl = !!(c.getContext('webgl2') || c.getContext('webgl'));
     } catch {
       webgl = false;
     }
@@ -62,13 +62,25 @@ export function Viewer3D({
     };
     // 体型（scan）と服が変わったときだけ作り直す
   }, [scan, items, scale, profile.fit]);
-  const canvas = <canvas ref={ref} className="viewer3d-canvas" aria-label="3Dモデル。指でなぞると回せます" />;
+  const canvas = (
+    <canvas ref={ref} className="viewer3d-canvas" aria-label="3Dモデル。指でなぞると回せます" />
+  );
   if (!onClose) return error ? <p className="hint">3Dを表示できませんでした。</p> : canvas;
   return (
-    <div className="viewer3d" role="dialog" aria-modal="true" aria-label={title ?? "着たときのイメージ"}>
+    <div
+      className="viewer3d"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title ?? '着たときのイメージ'}
+    >
       <div className="viewer3d-bar">
-        <span>{title ?? "着たときのイメージ"}</span>
-        <button className="btn ghost icon-only" onClick={onClose} aria-label="閉じる" title="閉じる">
+        <span>{title ?? '着たときのイメージ'}</span>
+        <button
+          className="btn ghost icon-only"
+          onClick={onClose}
+          aria-label="閉じる"
+          title="閉じる"
+        >
           <X size={22} aria-hidden />
         </button>
       </div>
@@ -82,7 +94,15 @@ export function Viewer3D({
 }
 
 /** コーデのカードに出す画像。3Dが使えない端末では平面のイラストにする */
-export function Figure3D({ items, profile, scan }: { items: Garment[]; profile: Profile; scan?: BodyScan }) {
+export function Figure3D({
+  items,
+  profile,
+  scan,
+}: {
+  items: Garment[];
+  profile: Profile;
+  scan?: BodyScan;
+}) {
   const profileJson = JSON.stringify(profile);
   // 体型が変わったときだけ作り直す（毎回新しく作ると、回す画面が作り直されてしまう）
   const body = useMemo(() => scan ?? defaultScan(JSON.parse(profileJson)), [scan, profileJson]);
@@ -91,7 +111,8 @@ export function Figure3D({ items, profile, scan }: { items: Garment[]; profile: 
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   // 服の種類・色・体型が変わったときだけ描き直す
-  const key = items.map((g) => `${g.id}:${g.subType}:${g.color}`).join("|") + profileJson + (scan?.at ?? "");
+  const key =
+    items.map((g) => `${g.id}:${g.subType}:${g.color}`).join('|') + profileJson + (scan?.at ?? '');
   const stable = useMemo(() => items, [key]);
   const build = useScene(body, stable, scale, profile);
 
@@ -116,15 +137,34 @@ export function Figure3D({ items, profile, scan }: { items: Garment[]; profile: 
   if (failed) return <OutfitFigure items={items} profile={profile} />;
   return (
     <>
-      <button type="button" className="figure3d" onClick={() => setOpen(true)} aria-label="着たときのイメージを回して見る">
-        {url ? <img src={url} alt="着たときのイメージ" /> : <span className="figure3d-loading">3Dを準備中…</span>}
+      <button
+        type="button"
+        className="figure3d"
+        onClick={() => setOpen(true)}
+        aria-label="着たときのイメージを回して見る"
+      >
+        {url ? (
+          <img src={url} alt="着たときのイメージ" />
+        ) : (
+          <span className="figure3d-loading">3Dを準備中…</span>
+        )}
         <span className="figure3d-badge">
           <Rotate3d size={14} aria-hidden />
           3D
         </span>
       </button>
       {/* 一覧のレイアウトの影響を受けないよう、画面のいちばん外側に出す */}
-      {open && createPortal(<Viewer3D scan={body} items={stable} scale={scale} profile={profile} onClose={() => setOpen(false)} />, document.body)}
+      {open &&
+        createPortal(
+          <Viewer3D
+            scan={body}
+            items={stable}
+            scale={scale}
+            profile={profile}
+            onClose={() => setOpen(false)}
+          />,
+          document.body,
+        )}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { isPatterned, PATTERN_SHORT, type ColorName, type GarmentInfo } from "./types";
+import { isPatterned, PATTERN_SHORT, type ColorName, type GarmentInfo } from './types';
 
 export interface ColorInfo {
   label: string;
@@ -10,34 +10,37 @@ export interface ColorInfo {
 }
 
 export const COLORS: Record<ColorName, ColorInfo> = {
-  black: { label: "黒", hex: "#1f1f1f", neutral: true, hue: null },
-  white: { label: "白", hex: "#f7f7f5", neutral: true, hue: null },
-  gray: { label: "グレー", hex: "#9a9a9a", neutral: true, hue: null },
-  navy: { label: "ネイビー", hex: "#22305a", neutral: true, hue: 225 },
-  blue: { label: "青", hex: "#2f6fd6", neutral: false, hue: 215 },
-  lightblue: { label: "水色", hex: "#9cc7ea", neutral: false, hue: 205 },
-  beige: { label: "ベージュ", hex: "#d8c3a0", neutral: true, hue: 38 },
-  brown: { label: "茶", hex: "#7a5233", neutral: true, hue: 25 },
-  khaki: { label: "カーキ", hex: "#8a8a55", neutral: true, hue: 60 },
-  green: { label: "緑", hex: "#3c8a4e", neutral: false, hue: 135 },
-  red: { label: "赤", hex: "#c8323a", neutral: false, hue: 355 },
-  pink: { label: "ピンク", hex: "#eaa3b8", neutral: false, hue: 340 },
-  yellow: { label: "黄", hex: "#e8c53a", neutral: false, hue: 48 },
-  orange: { label: "オレンジ", hex: "#e47b30", neutral: false, hue: 25 },
-  purple: { label: "紫", hex: "#7b4fa0", neutral: false, hue: 275 },
+  black: { label: '黒', hex: '#1f1f1f', neutral: true, hue: null },
+  white: { label: '白', hex: '#f7f7f5', neutral: true, hue: null },
+  gray: { label: 'グレー', hex: '#9a9a9a', neutral: true, hue: null },
+  navy: { label: 'ネイビー', hex: '#22305a', neutral: true, hue: 225 },
+  blue: { label: '青', hex: '#2f6fd6', neutral: false, hue: 215 },
+  lightblue: { label: '水色', hex: '#9cc7ea', neutral: false, hue: 205 },
+  beige: { label: 'ベージュ', hex: '#d8c3a0', neutral: true, hue: 38 },
+  brown: { label: '茶', hex: '#7a5233', neutral: true, hue: 25 },
+  khaki: { label: 'カーキ', hex: '#8a8a55', neutral: true, hue: 60 },
+  green: { label: '緑', hex: '#3c8a4e', neutral: false, hue: 135 },
+  red: { label: '赤', hex: '#c8323a', neutral: false, hue: 355 },
+  pink: { label: 'ピンク', hex: '#eaa3b8', neutral: false, hue: 340 },
+  yellow: { label: '黄', hex: '#e8c53a', neutral: false, hue: 48 },
+  orange: { label: 'オレンジ', hex: '#e47b30', neutral: false, hue: 25 },
+  purple: { label: '紫', hex: '#7b4fa0', neutral: false, hue: 275 },
 };
 
 export function colorLabel(c: ColorName): string {
   return COLORS[c].label;
 }
 
-type Describable = Pick<GarmentInfo, "color" | "subColor" | "pattern" | "subType">;
+type Describable = Pick<GarmentInfo, 'color' | 'subColor' | 'pattern' | 'subType'>;
 
 /** 服を一言で。「花柄のシャツ」「白×紺のボーダーTシャツ」「黒のワイドパンツ」 */
 export function garmentLabel(g: Describable): string {
-  const name = g.subType || "服";
+  const name = g.subType || '服';
   if (!isPatterned(g)) return `${colorLabel(g.color)}の${name}`;
-  const colors = g.subColor && g.subColor !== g.color ? `${colorLabel(g.color)}×${colorLabel(g.subColor)}` : colorLabel(g.color);
+  const colors =
+    g.subColor && g.subColor !== g.color
+      ? `${colorLabel(g.color)}×${colorLabel(g.subColor)}`
+      : colorLabel(g.color);
   return `${colors}の${PATTERN_SHORT[g.pattern!]}${name}`;
 }
 
@@ -47,11 +50,14 @@ export function shortLabel(g: Describable): string {
 }
 
 /** コーデに使う色をぜんぶ集める。柄ものは地の色に加えて柄の色（はっきりした色のときだけ）も数える */
-export function paletteOf(items: Pick<GarmentInfo, "color" | "subColor" | "pattern">[]): ColorName[] {
+export function paletteOf(
+  items: Pick<GarmentInfo, 'color' | 'subColor' | 'pattern'>[],
+): ColorName[] {
   const colors: ColorName[] = [];
   for (const g of items) {
     colors.push(g.color);
-    if (g.subColor && g.subColor !== g.color && !COLORS[g.subColor].neutral) colors.push(g.subColor);
+    if (g.subColor && g.subColor !== g.color && !COLORS[g.subColor].neutral)
+      colors.push(g.subColor);
   }
   return colors;
 }
@@ -60,20 +66,26 @@ export function paletteOf(items: Pick<GarmentInfo, "color" | "subColor" | "patte
  * 柄の組み合わせを評価する。基本は「柄は1点まで、ほかは無地」。
  * 柄×柄は上級者向けなので下げる（同じ系統のボーダー×ボーダーは特に）。
  */
-export function patternBalance(items: Pick<GarmentInfo, "pattern" | "subType" | "category">[]): HarmonyResult {
-  const patterned = items.filter((g) => isPatterned(g) && g.category !== "shoes");
+export function patternBalance(
+  items: Pick<GarmentInfo, 'pattern' | 'subType' | 'category'>[],
+): HarmonyResult {
+  const patterned = items.filter((g) => isPatterned(g) && g.category !== 'shoes');
   if (patterned.length === 0) return { score: 0, reasons: [] };
   if (patterned.length === 1) {
     const g = patterned[0];
     return {
       score: 0.5,
-      reasons: [`${PATTERN_SHORT[g.pattern!]}の${g.subType || "服"}を主役にして、ほかは無地でまとめています。`],
+      reasons: [
+        `${PATTERN_SHORT[g.pattern!]}の${g.subType || '服'}を主役にして、ほかは無地でまとめています。`,
+      ],
     };
   }
   const kinds = new Set(patterned.map((g) => g.pattern));
   return {
     score: kinds.size < patterned.length ? -2.5 : -1.5,
-    reasons: ["柄ものが2点以上あるので、ごちゃついて見えやすい組み合わせです。どちらかを無地に替えると落ち着きます。"],
+    reasons: [
+      '柄ものが2点以上あるので、ごちゃついて見えやすい組み合わせです。どちらかを無地に替えると落ち着きます。',
+    ],
   };
 }
 
@@ -100,34 +112,40 @@ export function colorHarmony(colors: ColorName[]): HarmonyResult {
 
   if (accents.length === 0) {
     score += 1.5;
-    const labels = unique.map(colorLabel).join("・");
+    const labels = unique.map(colorLabel).join('・');
     reasons.push(
       unique.length === 1
         ? `${labels}のワントーンで、すっきりまとまります。`
         : `${labels}のベーシックカラーでまとめているので、落ち着いた印象です。`,
     );
-    if (unique.includes("black") && unique.includes("white")) {
-      reasons.push("白と黒のメリハリがあるので、地味に見えにくい組み合わせです。");
+    if (unique.includes('black') && unique.includes('white')) {
+      reasons.push('白と黒のメリハリがあるので、地味に見えにくい組み合わせです。');
     }
   } else if (accents.length === 1) {
     score += 2;
-    reasons.push(`${colorLabel(accents[0])}を差し色にして、ほかをベーシックカラーでまとめています。`);
+    reasons.push(
+      `${colorLabel(accents[0])}を差し色にして、ほかをベーシックカラーでまとめています。`,
+    );
   } else if (accents.length === 2) {
     const [a, b] = accents.map((c) => COLORS[c].hue ?? 0);
     const d = hueDistance(a, b);
     if (d <= 40) {
       score += 1;
-      reasons.push(`${colorLabel(accents[0])}と${colorLabel(accents[1])}は近い色なので、なじみやすい組み合わせです。`);
+      reasons.push(
+        `${colorLabel(accents[0])}と${colorLabel(accents[1])}は近い色なので、なじみやすい組み合わせです。`,
+      );
     } else if (d >= 150) {
       score -= 0.5;
-      reasons.push(`${colorLabel(accents[0])}と${colorLabel(accents[1])}は反対の色なので、派手めになります。小物は無地がおすすめです。`);
+      reasons.push(
+        `${colorLabel(accents[0])}と${colorLabel(accents[1])}は反対の色なので、派手めになります。小物は無地がおすすめです。`,
+      );
     } else {
       score -= 1.5;
-      reasons.push("色が多めなので、ちぐはぐに見えるかもしれません。");
+      reasons.push('色が多めなので、ちぐはぐに見えるかもしれません。');
     }
   } else {
     score -= 3;
-    reasons.push("色数が多いので、まとまりにくい組み合わせです。");
+    reasons.push('色数が多いので、まとまりにくい組み合わせです。');
   }
 
   return { score, reasons };
@@ -141,7 +159,7 @@ export function hexToRgb(hex: string): [number, number, number] {
 }
 
 export function rgbToHex([r, g, b]: [number, number, number]): string {
-  return "#" + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+  return '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 }
 
 function srgbToLinear(v: number): number {
@@ -169,19 +187,22 @@ export function rgbToLab([r, g, b]: [number, number, number]): [number, number, 
  * （サンプル写真で試したところ、濃いピンクが赤に、暗い赤が黒になりやすかった）
  */
 const EXTRA_SAMPLES: [ColorName, string][] = [
-  ["pink", "#d63c78"], // 濃いピンク
-  ["red", "#6e1f2b"], // ボルドー（暗い赤）
-  ["blue", "#3e5f8a"], // デニムの青
+  ['pink', '#d63c78'], // 濃いピンク
+  ['red', '#6e1f2b'], // ボルドー（暗い赤）
+  ['blue', '#3e5f8a'], // デニムの青
 ];
 
 const PALETTE_LAB = [
-  ...(Object.keys(COLORS) as ColorName[]).map((name) => ({ name, lab: rgbToLab(hexToRgb(COLORS[name].hex)) })),
+  ...(Object.keys(COLORS) as ColorName[]).map((name) => ({
+    name,
+    lab: rgbToLab(hexToRgb(COLORS[name].hex)),
+  })),
   ...EXTRA_SAMPLES.map(([name, hex]) => ({ name, lab: rgbToLab(hexToRgb(hex)) })),
 ];
 
 export function nearestColorName(rgb: [number, number, number]): ColorName {
   const lab = rgbToLab(rgb);
-  let best: ColorName = "gray";
+  let best: ColorName = 'gray';
   let bestD = Infinity;
   for (const p of PALETTE_LAB) {
     const d = (lab[0] - p.lab[0]) ** 2 + (lab[1] - p.lab[1]) ** 2 + (lab[2] - p.lab[2]) ** 2;
@@ -191,6 +212,6 @@ export function nearestColorName(rgb: [number, number, number]): ColorName {
     }
   }
   // 室内で撮ると、ネイビーは暗く写って黒に近くなる。青みがはっきりあればネイビーにする
-  if (best === "black" && lab[2] <= -7) return "navy";
+  if (best === 'black' && lab[2] <= -7) return 'navy';
   return best;
 }

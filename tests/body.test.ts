@@ -1,11 +1,24 @@
-import { describe, expect, it } from "vitest";
-import { buildScan, defaultScan, fitClothes, measureFront, measureSide, sane, ScanError, type Landmark, type Mask } from "../src/body/measure";
-import { calibrateScan, estimateSizes } from "../src/body/sizes";
+import { describe, expect, it } from 'vitest';
+import {
+  buildScan,
+  defaultScan,
+  fitClothes,
+  measureFront,
+  measureSide,
+  sane,
+  ScanError,
+  type Landmark,
+  type Mask,
+} from '../src/body/measure';
+import { calibrateScan, estimateSizes } from '../src/body/sizes';
 
 // 400x1000 の画像に、棒人間のような体の切り抜きを描く（身長 900px：y=50〜950）
 const W = 400;
 const H = 1000;
-function person(opts: { waist?: number; armsTouching?: boolean; legsTouching?: boolean } = {}): { mask: Mask; lm: Landmark[] } {
+function person(opts: { waist?: number; armsTouching?: boolean; legsTouching?: boolean } = {}): {
+  mask: Mask;
+  lm: Landmark[];
+} {
   const data = new Float32Array(W * H);
   const fill = (x0: number, x1: number, y0: number, y1: number) => {
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data[y * W + x] = 1;
@@ -22,7 +35,8 @@ function person(opts: { waist?: number; armsTouching?: boolean; legsTouching?: b
   fill(ax, ax + 30, 215, 520);
   fill(400 - ax - 30, 400 - ax, 215, 520);
   const lm: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.99 }));
-  const set = (i: number, x: number, y: number) => (lm[i] = { x: x / W, y: y / H, visibility: 0.99 });
+  const set = (i: number, x: number, y: number) =>
+    (lm[i] = { x: x / W, y: y / H, visibility: 0.99 });
   set(0, 200, 120); // 鼻
   set(11, ax + 15, 215); // 肩
   set(12, 400 - ax - 15, 215);
@@ -41,8 +55,8 @@ function person(opts: { waist?: number; armsTouching?: boolean; legsTouching?: b
   return { mask: { width: W, height: H, data }, lm };
 }
 
-describe("measureFront", () => {
-  it("身長を1として、胴・脚・股の高さを測る", () => {
+describe('measureFront', () => {
+  it('身長を1として、胴・脚・股の高さを測る', () => {
     const { mask, lm } = person();
     const m = measureFront(mask, lm);
     expect(m.crotchY).toBeCloseTo(450 / 900, 1);
@@ -51,23 +65,25 @@ describe("measureFront", () => {
     expect(m.arm.upper).toBeCloseTo(30 / 900, 2);
     expect(m.armsTouching).toBe(false);
   });
-  it("胴が太い人は太く測れる", () => {
+  it('胴が太い人は太く測れる', () => {
     const thin = measureFront(person().mask, person().lm);
     const wide = person({ waist: 200 });
-    expect(measureFront(wide.mask, wide.lm).torso[4].width).toBeGreaterThan(thin.torso[4].width * 1.3);
+    expect(measureFront(wide.mask, wide.lm).torso[4].width).toBeGreaterThan(
+      thin.torso[4].width * 1.3,
+    );
   });
-  it("太ももがくっついていても、股を腰とひざの位置から見積もった高さより下にしない", () => {
+  it('太ももがくっついていても、股を腰とひざの位置から見積もった高さより下にしない', () => {
     const p = person({ legsTouching: true });
     const m = measureFront(p.mask, p.lm);
     // 腰の点 y=480、ひざ y=700 → 股は 480 + 220 × 0.12 ≈ 506（すき間が出る y=700 ではない）
     expect(m.crotchY).toBeCloseTo((506 - 50) / 900, 1);
     expect(m.crotchY).toBeLessThan((600 - 50) / 900);
   });
-  it("腕が胴についていたら、そう知らせる", () => {
+  it('腕が胴についていたら、そう知らせる', () => {
     const p = person({ armsTouching: true });
     expect(measureFront(p.mask, p.lm).armsTouching).toBe(true);
   });
-  it("上腕の太さは肩からひじの7割のところで測る。胴とつながって測れなければ、測れなかったことにする", () => {
+  it('上腕の太さは肩からひじの7割のところで測る。胴とつながって測れなければ、測れなかったことにする', () => {
     const m = measureFront(person().mask, person().lm);
     expect(m.marks.upperArm).toBeCloseTo(30 / 900, 3);
     expect(m.marks.wrist).toBeCloseTo(30 / 900, 3);
@@ -76,15 +92,15 @@ describe("measureFront", () => {
     expect(touching.marks.upperArm).toBeUndefined();
     expect(touching.arm.upper).toBe(0.05);
   });
-  it("足が写っていなければ撮り直しをお願いする", () => {
+  it('足が写っていなければ撮り直しをお願いする', () => {
     const { mask, lm } = person();
     lm[27] = { ...lm[27], visibility: 0.1 };
     expect(() => measureFront(mask, lm)).toThrow(ScanError);
   });
 });
 
-describe("measureFront の採寸の目安（marks）", () => {
-  it("胸はわきの下の胴の幅、ウエスト・ヒップは肩と腰の点のあいだの決まった高さで測る", () => {
+describe('measureFront の採寸の目安（marks）', () => {
+  it('胸はわきの下の胴の幅、ウエスト・ヒップは肩と腰の点のあいだの決まった高さで測る', () => {
     const { mask, lm } = person({ waist: 160 });
     const m = measureFront(mask, lm);
     expect(m.marks.chest.width).toBeCloseTo(160 / 900, 2);
@@ -111,7 +127,8 @@ function sidePerson(): { mask: Mask; lm: Landmark[] } {
   fill(150, 290, 360, 420); // おなか
   fill(165, 235, 500, 950); // 脚（重なって1本に見える）
   const lm: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.99 }));
-  const set = (i: number, x: number, y: number) => (lm[i] = { x: x / W, y: y / H, visibility: 0.99 });
+  const set = (i: number, x: number, y: number) =>
+    (lm[i] = { x: x / W, y: y / H, visibility: 0.99 });
   set(0, 230, 120);
   for (const i of [11, 12]) set(i, 200, 215);
   for (const i of [23, 24]) set(i, 200, 480);
@@ -121,8 +138,8 @@ function sidePerson(): { mask: Mask; lm: Landmark[] } {
   return { mask: { width: W, height: H, data }, lm };
 }
 
-describe("measureSide", () => {
-  it("横の写真の高さは、頭から足までの割合でなく骨格の点で合わせる（髪の盛り上がりでずれない）", () => {
+describe('measureSide', () => {
+  it('横の写真の高さは、頭から足までの割合でなく骨格の点で合わせる（髪の盛り上がりでずれない）', () => {
     const f = person();
     const front = measureFront(f.mask, f.lm);
     const sp = sidePerson();
@@ -135,17 +152,17 @@ describe("measureSide", () => {
   });
 });
 
-describe("buildScan", () => {
-  it("横の写真がなければ、厚みは幅から見積もる（胸のあたりがいちばん厚く、股の近くは薄い。BodyM の実測の比）", () => {
+describe('buildScan', () => {
+  it('横の写真がなければ、厚みは幅から見積もる（胸のあたりがいちばん厚く、股の近くは薄い。BodyM の実測の比）', () => {
     const { mask, lm } = person();
     const scan = buildScan(measureFront(mask, lm), undefined, 1);
-    expect(scan.views).toEqual(["front"]);
+    expect(scan.views).toEqual(['front']);
     for (const t of scan.torso) expect(t.depth).toBeLessThan(t.width);
     const ratio = scan.torso.map((t) => t.depth / t.width);
     expect(ratio[3]).toBeGreaterThan(ratio[9] * 1.1);
     expect(ratio[3]).toBeGreaterThan(ratio[0]);
   });
-  it("股の高さは、写真の値より平均（身長の約45.7%）に寄せ、胴の段もそれに合わせて動かす", () => {
+  it('股の高さは、写真の値より平均（身長の約45.7%）に寄せ、胴の段もそれに合わせて動かす', () => {
     const front = measureFront(person().mask, person().lm);
     // この体は股下が身長の約50%（脚が長め）
     expect(1 - front.crotchY).toBeCloseTo(0.5, 1);
@@ -158,41 +175,49 @@ describe("buildScan", () => {
     expect(scan.shoulder.y).toBe(front.shoulder.y);
     expect(scan.marks!.waist.y).toBeGreaterThan(front.marks.waist.y);
   });
-  it("横の写真で測った厚みを使う（ありえない値は使わない）", () => {
+  it('横の写真で測った厚みを使う（ありえない値は使わない）', () => {
     const front = measureFront(person().mask, person().lm);
-    const side = { torso: front.torso.map((t, i) => (i === 0 ? 5 : t.width * 0.9)), legs: front.legs.map((l) => l.width), head: front.head.width };
+    const side = {
+      torso: front.torso.map((t, i) => (i === 0 ? 5 : t.width * 0.9)),
+      legs: front.legs.map((l) => l.width),
+      head: front.head.width,
+    };
     const scan = buildScan(front, side, 1);
-    expect(scan.views).toEqual(["front", "side"]);
+    expect(scan.views).toEqual(['front', 'side']);
     expect(scan.torso[3].depth).toBeCloseTo(front.torso[3].width * 0.9, 5);
     expect(scan.torso[0].depth).toBeLessThan(front.torso[0].width);
   });
 });
 
-describe("sane / defaultScan", () => {
-  it("ありえない値を人の体の範囲に収める", () => {
+describe('sane / defaultScan', () => {
+  it('ありえない値を人の体の範囲に収める', () => {
     const s = sane({ ...defaultScan({}), crotchY: 0.9, shoulder: { y: 0.18, width: 2 } });
     expect(s.crotchY).toBe(0.6);
     expect(s.shoulder.width).toBe(0.34);
   });
-  it("体重が重めなら、おなかまわりが太い標準体型になる", () => {
-    const a = defaultScan({ heightCm: 170, weightKg: 60, fit: "mens" });
-    const b = defaultScan({ heightCm: 170, weightKg: 95, fit: "mens" });
+  it('体重が重めなら、おなかまわりが太い標準体型になる', () => {
+    const a = defaultScan({ heightCm: 170, weightKg: 60, fit: 'mens' });
+    const b = defaultScan({ heightCm: 170, weightKg: 95, fit: 'mens' });
     expect(b.torso[5].width).toBeGreaterThan(a.torso[5].width * 1.2);
     expect(b.shoulder.width / a.shoulder.width).toBeLessThan(b.torso[5].width / a.torso[5].width);
   });
 });
 
-describe("fitClothes（服を着た写真の分をさし引く）", () => {
-  const profile = { heightCm: 170, weightKg: 62, fit: "mens" as const };
-  it("下着の体型（標準体型に近い）はそのまま", () => {
+describe('fitClothes（服を着た写真の分をさし引く）', () => {
+  const profile = { heightCm: 170, weightKg: 62, fit: 'mens' as const };
+  it('下着の体型（標準体型に近い）はそのまま', () => {
     const scan = defaultScan(profile);
     const r = fitClothes(scan, profile);
     expect(r.loose).toBe(false);
     expect(r.scan.torso.map((t) => t.width)).toEqual(scan.torso.map((t) => t.width));
   });
-  it("コートのように全体がずっと太ければ、想定の太さに寄せて「ゆったり」と知らせる", () => {
+  it('コートのように全体がずっと太ければ、想定の太さに寄せて「ゆったり」と知らせる', () => {
     const base = defaultScan(profile);
-    const coat = { ...base, torso: base.torso.map((t) => ({ ...t, width: t.width * 1.6, depth: t.depth * 1.6 })), legs: base.legs.map((l) => ({ ...l, width: l.width * 1.5 })) };
+    const coat = {
+      ...base,
+      torso: base.torso.map((t) => ({ ...t, width: t.width * 1.6, depth: t.depth * 1.6 })),
+      legs: base.legs.map((l) => ({ ...l, width: l.width * 1.5 })),
+    };
     const r = fitClothes(coat, profile);
     expect(r.loose).toBe(true);
     r.scan.torso.forEach((t, i) => expect(t.width).toBeCloseTo(base.torso[i].width * 1.2, 5));
@@ -201,10 +226,22 @@ describe("fitClothes（服を着た写真の分をさし引く）", () => {
     expect(r.scan.crotchY).toBe(coat.crotchY);
     expect(r.scan.shoulder).toEqual(coat.shoulder);
   });
-  it("ゆったりした服なら、服の分だけ大きく出る cm の目安（marks）は消す。ぴったりなら残す", () => {
+  it('ゆったりした服なら、服の分だけ大きく出る cm の目安（marks）は消す。ぴったりなら残す', () => {
     const base = defaultScan(profile);
-    const marks = { chest: { y: 0.27, width: 0.2, depth: 0.14 }, waist: { y: 0.36, width: 0.17 }, hip: { y: 0.47, width: 0.2 }, thigh: 0.1, calf: 0.065, shoulder: 0.24 };
-    const coat = { ...base, marks, torso: base.torso.map((t) => ({ ...t, width: t.width * 1.6 })), legs: base.legs.map((l) => ({ ...l, width: l.width * 1.5 })) };
+    const marks = {
+      chest: { y: 0.27, width: 0.2, depth: 0.14 },
+      waist: { y: 0.36, width: 0.17 },
+      hip: { y: 0.47, width: 0.2 },
+      thigh: 0.1,
+      calf: 0.065,
+      shoulder: 0.24,
+    };
+    const coat = {
+      ...base,
+      marks,
+      torso: base.torso.map((t) => ({ ...t, width: t.width * 1.6 })),
+      legs: base.legs.map((l) => ({ ...l, width: l.width * 1.5 })),
+    };
     const r = fitClothes(coat, profile);
     expect(r.scan.loose).toBe(true);
     expect(r.scan.marks).toBeUndefined();
@@ -213,34 +250,34 @@ describe("fitClothes（服を着た写真の分をさし引く）", () => {
     expect(tight.scan.loose).toBeUndefined();
     expect(tight.scan.marks).toEqual(marks);
   });
-  it("やせている人の細さはそのまま", () => {
+  it('やせている人の細さはそのまま', () => {
     const base = defaultScan(profile);
     const thin = { ...base, torso: base.torso.map((t) => ({ ...t, width: t.width * 0.8 })) };
     expect(fitClothes(thin, profile).scan.torso[4].width).toBeCloseTo(base.torso[4].width * 0.8, 5);
   });
-  it("身長か体重が未登録なら、想定が立てられないので何もしない", () => {
+  it('身長か体重が未登録なら、想定が立てられないので何もしない', () => {
     const base = defaultScan(profile);
     const coat = { ...base, torso: base.torso.map((t) => ({ ...t, width: t.width * 1.6 })) };
-    const r = fitClothes(coat, { fit: "mens" });
+    const r = fitClothes(coat, { fit: 'mens' });
     expect(r.loose).toBe(false);
     expect(r.scan).toBe(coat);
   });
 });
 
-describe("採寸の目安（estimateSizes）と3Dの体型の合わせ方（calibrateScan）", () => {
-  const profile = { heightCm: 170, weightKg: 62, fit: "mens" as const };
+describe('採寸の目安（estimateSizes）と3Dの体型の合わせ方（calibrateScan）', () => {
+  const profile = { heightCm: 170, weightKg: 62, fit: 'mens' as const };
   const scan = () => {
     const { mask, lm } = person();
     return buildScan(measureFront(mask, lm), undefined, 1);
   };
-  it("身長がなければ目安は出さない。古い保存データ（写真で測った値がない）も出さない", () => {
-    expect(estimateSizes(scan(), { fit: "mens" })).toBeUndefined();
+  it('身長がなければ目安は出さない。古い保存データ（写真で測った値がない）も出さない', () => {
+    expect(estimateSizes(scan(), { fit: 'mens' })).toBeUndefined();
     const { marks: _drop, ...old } = scan();
     expect(estimateSizes(old, profile)).toBeUndefined();
   });
-  it("胸囲・ウエスト・ヒップなどを cm で出し、人の体の範囲に収める", () => {
+  it('胸囲・ウエスト・ヒップなどを cm で出し、人の体の範囲に収める', () => {
     const sizes = estimateSizes(scan(), profile)!;
-    expect(sizes.map((s) => s.key)).toEqual(["chest", "waist", "hip", "thigh", "calf", "shoulder"]);
+    expect(sizes.map((s) => s.key)).toEqual(['chest', 'waist', 'hip', 'thigh', 'calf', 'shoulder']);
     for (const s of sizes) {
       expect(s.cm).toBeGreaterThan(20);
       expect(s.cm).toBeLessThan(170);
@@ -249,31 +286,35 @@ describe("採寸の目安（estimateSizes）と3Dの体型の合わせ方（cali
     const byKey = Object.fromEntries(sizes.map((s) => [s.key, s.cm]));
     expect(byKey.hip).toBeGreaterThan(byKey.thigh);
   });
-  it("写真で太く測れた人ほど、目安も大きい", () => {
-    const thin = estimateSizes(scan(), profile)!.find((s) => s.key === "waist")!.cm;
+  it('写真で太く測れた人ほど、目安も大きい', () => {
+    const thin = estimateSizes(scan(), profile)!.find((s) => s.key === 'waist')!.cm;
     const p = person({ waist: 200 });
-    const wide = estimateSizes(buildScan(measureFront(p.mask, p.lm), undefined, 1), profile)!.find((s) => s.key === "waist")!.cm;
+    const wide = estimateSizes(buildScan(measureFront(p.mask, p.lm), undefined, 1), profile)!.find(
+      (s) => s.key === 'waist',
+    )!.cm;
     expect(wide).toBeGreaterThan(thin + 3);
   });
-  it("体重が分からなければ、胴・脚・肩はそのままで、腕の太さだけ写真と身長の式で直す。身長もなければ何もしない", () => {
+  it('体重が分からなければ、胴・脚・肩はそのままで、腕の太さだけ写真と身長の式で直す。身長もなければ何もしない', () => {
     const s = scan();
-    const c = calibrateScan(s, { heightCm: 170, fit: "mens" });
+    const c = calibrateScan(s, { heightCm: 170, fit: 'mens' });
     expect(c.torso).toEqual(s.torso);
     expect(c.legs).toEqual(s.legs);
     expect(c.shoulder).toEqual(s.shoulder);
     expect(c.arm.upper).not.toBe(s.arm.upper);
     expect(c.arm.upper * 170 * Math.PI).toBeGreaterThan(20);
     expect(c.arm.upper * 170 * Math.PI).toBeLessThan(40);
-    expect(calibrateScan(s, { fit: "mens" })).toBe(s);
+    expect(calibrateScan(s, { fit: 'mens' })).toBe(s);
   });
-  it("腕の太さは、写真で太く測れた人ほど太くする（体重がなくても、全員同じにはしない）", () => {
+  it('腕の太さは、写真で太く測れた人ほど太くする（体重がなくても、全員同じにはしない）', () => {
     const s = scan();
     const thick = { ...s, marks: { ...s.marks!, upperArm: s.marks!.upperArm! * 1.3 } };
-    for (const p of [profile, { heightCm: 170, fit: "mens" as const }]) {
-      expect(calibrateScan(thick, p).arm.upper).toBeGreaterThan(calibrateScan(s, p).arm.upper * 1.05);
+    for (const p of [profile, { heightCm: 170, fit: 'mens' as const }]) {
+      expect(calibrateScan(thick, p).arm.upper).toBeGreaterThan(
+        calibrateScan(s, p).arm.upper * 1.05,
+      );
     }
   });
-  it("3Dの体型は、組み合わせた目安に向けて太さを少し直す（形の高さ・長さは変えない）", () => {
+  it('3Dの体型は、組み合わせた目安に向けて太さを少し直す（形の高さ・長さは変えない）', () => {
     const s = scan();
     const c = calibrateScan(s, profile);
     expect(c.crotchY).toBe(s.crotchY);

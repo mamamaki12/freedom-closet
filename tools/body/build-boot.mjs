@@ -14,27 +14,29 @@
 // - boot-normal.jpg：凹凸、boot-orm.jpg：R が陰（AO）、G が表面の粗さ
 // 元データは写真から作った形なので、塗り分けは形から決める：外から見えるかどうか（履き口にふたをして、まわりの
 // いろいろな向きから見る）と、底からの高さ。中敷きのロゴのような文字は、内側を一色で塗るので残らない。
-import fs from "node:fs";
-import path from "node:path";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import sharp from "sharp";
-import { glb, meshJson, readGltf } from "./glb.mjs";
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { glb, meshJson, readGltf } from './glb.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const src = process.argv[2] ?? path.join(here, ".cache/boot");
-const outDir = process.argv[3] ?? path.join(here, "../../src/body/assets");
+const src = process.argv[2] ?? path.join(here, '.cache/boot');
+const outDir = process.argv[3] ?? path.join(here, '../../src/body/assets');
 /** 調べる用の画像を書き出す先（なければ書かない） */
 const debugDir = process.env.BOOT_DEBUG;
 const SIZE = 512;
 
 // ---------- 形 ----------
-const { gltf, accessor } = readGltf(src, "scene.gltf");
+const { gltf, accessor } = readGltf(src, 'scene.gltf');
 
 // ノードの行列（4×4、列優先）をかけ合わせて、いちばん大きい形の置き方を求める
 const mul = (a, b) => {
   const o = new Array(16).fill(0);
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  for (let c = 0; c < 4; c++)
+    for (let r = 0; r < 4; r++)
+      for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
   return o;
 };
 const trs = (n) => {
@@ -43,10 +45,22 @@ const trs = (n) => {
   const [sx, sy, sz] = n.scale ?? [1, 1, 1];
   const [tx, ty, tz] = n.translation ?? [0, 0, 0];
   return [
-    (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
-    2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
-    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
-    tx, ty, tz, 1,
+    (1 - 2 * (y * y + z * z)) * sx,
+    2 * (x * y + z * w) * sx,
+    2 * (x * z - y * w) * sx,
+    0,
+    2 * (x * y - z * w) * sy,
+    (1 - 2 * (x * x + z * z)) * sy,
+    2 * (y * z + x * w) * sy,
+    0,
+    2 * (x * z + y * w) * sz,
+    2 * (y * z - x * w) * sz,
+    (1 - 2 * (x * x + y * y)) * sz,
+    0,
+    tx,
+    ty,
+    tz,
+    1,
   ];
 };
 let best;
@@ -61,7 +75,8 @@ const walk = (i, parent) => {
     }
   for (const c of node.children ?? []) walk(c, m);
 };
-for (const i of gltf.scenes[gltf.scene ?? 0].nodes) walk(i, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+for (const i of gltf.scenes[gltf.scene ?? 0].nodes)
+  walk(i, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const { prim, m: M, count } = best;
 const P = accessor(prim.attributes.POSITION);
 const N = accessor(prim.attributes.NORMAL);
@@ -131,31 +146,38 @@ for (let f = 0; f < tris; f++) {
 // 履き口に、ふち近くの高さでふたをする（上から見たときに、中敷きや内張りが「外」にならないように）
 const LID = height - 0.06;
 const rim = [];
-for (let i = 0; i < count; i++) if (pos[i * 3 + 1] > LID - 0.08 && pos[i * 3 + 1] < LID) rim.push([pos[i * 3], pos[i * 3 + 2]]);
+for (let i = 0; i < count; i++)
+  if (pos[i * 3 + 1] > LID - 0.08 && pos[i * 3 + 1] < LID) rim.push([pos[i * 3], pos[i * 3 + 2]]);
 function hull(pts) {
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lower = [];
   for (const q of p) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0)
+      lower.pop();
     lower.push(q);
   }
   const upper = [];
   for (const q of p.reverse()) {
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0)
+      upper.pop();
     upper.push(q);
   }
   return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 const lidPts = hull(rim);
-const lidC = lidPts.reduce((s, q) => [s[0] + q[0] / lidPts.length, s[1] + q[1] / lidPts.length], [0, 0]);
+const lidC = lidPts.reduce(
+  (s, q) => [s[0] + q[0] / lidPts.length, s[1] + q[1] / lidPts.length],
+  [0, 0],
+);
 // ふたの三角形（形の三角形のあとに足して、見えるかどうかを調べるときだけ使う）
 const occPos = [...pos];
 const occIdx = [...index];
 const c0 = occPos.length / 3;
 occPos.push(lidC[0], LID, lidC[1]);
 lidPts.forEach((q) => occPos.push(q[0], LID, q[1]));
-for (let k = 0; k < lidPts.length; k++) occIdx.push(c0, c0 + 1 + k, c0 + 1 + ((k + 1) % lidPts.length));
+for (let k = 0; k < lidPts.length; k++)
+  occIdx.push(c0, c0 + 1 + k, c0 + 1 + ((k + 1) % lidPts.length));
 
 // まわりのいろいろな向きから、奥行きの図を描いて、画素の位置がいちばん手前かを調べる
 const G = 512;
@@ -174,10 +196,18 @@ const depth = new Float32Array(G * G);
 for (const d of dirs) {
   // 見る向き d に垂直な2つの向き
   const up = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
-  const ux = [up[1] * d[2] - up[2] * d[1], up[2] * d[0] - up[0] * d[2], up[0] * d[1] - up[1] * d[0]];
+  const ux = [
+    up[1] * d[2] - up[2] * d[1],
+    up[2] * d[0] - up[0] * d[2],
+    up[0] * d[1] - up[1] * d[0],
+  ];
   const ul = Math.hypot(...ux);
   for (let k = 0; k < 3; k++) ux[k] /= ul;
-  const uy = [d[1] * ux[2] - d[2] * ux[1], d[2] * ux[0] - d[0] * ux[2], d[0] * ux[1] - d[1] * ux[0]];
+  const uy = [
+    d[1] * ux[2] - d[2] * ux[1],
+    d[2] * ux[0] - d[0] * ux[2],
+    d[0] * ux[1] - d[1] * ux[0],
+  ];
   const proj = (x, y, z) => [
     ((x * ux[0] + y * ux[1] + z * ux[2]) / 1.3 + 0.5) * G,
     ((x * uy[0] + y * uy[1] + z * uy[2] - 0.3) / 1.3 + 0.5) * G,
@@ -186,12 +216,14 @@ for (const d of dirs) {
   depth.fill(-Infinity);
   const V = occPos.length / 3;
   const pr = new Float32Array(V * 3);
-  for (let i = 0; i < V; i++) pr.set(proj(occPos[i * 3], occPos[i * 3 + 1], occPos[i * 3 + 2]), i * 3);
+  for (let i = 0; i < V; i++)
+    pr.set(proj(occPos[i * 3], occPos[i * 3 + 1], occPos[i * 3 + 2]), i * 3);
   for (let f = 0; f < occIdx.length; f += 3) {
     const a = occIdx[f] * 3;
     const b = occIdx[f + 1] * 3;
     const c = occIdx[f + 2] * 3;
-    const den = (pr[b + 1] - pr[c + 1]) * (pr[a] - pr[c]) + (pr[c] - pr[b]) * (pr[a + 1] - pr[c + 1]);
+    const den =
+      (pr[b + 1] - pr[c + 1]) * (pr[a] - pr[c]) + (pr[c] - pr[b]) * (pr[a + 1] - pr[c + 1]);
     if (Math.abs(den) < 1e-12) continue;
     const x0 = Math.max(0, Math.floor(Math.min(pr[a], pr[b], pr[c])));
     const x1 = Math.min(G - 1, Math.ceil(Math.max(pr[a], pr[b], pr[c])));
@@ -199,8 +231,10 @@ for (const d of dirs) {
     const y1 = Math.min(G - 1, Math.ceil(Math.max(pr[a + 1], pr[b + 1], pr[c + 1])));
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
-        const l0 = ((pr[b + 1] - pr[c + 1]) * (x - pr[c]) + (pr[c] - pr[b]) * (y - pr[c + 1])) / den;
-        const l1 = ((pr[c + 1] - pr[a + 1]) * (x - pr[c]) + (pr[a] - pr[c]) * (y - pr[c + 1])) / den;
+        const l0 =
+          ((pr[b + 1] - pr[c + 1]) * (x - pr[c]) + (pr[c] - pr[b]) * (y - pr[c + 1])) / den;
+        const l1 =
+          ((pr[c + 1] - pr[a + 1]) * (x - pr[c]) + (pr[a] - pr[c]) * (y - pr[c + 1])) / den;
         const l2 = 1 - l0 - l1;
         if (l0 < -1e-4 || l1 < -1e-4 || l2 < -1e-4) continue;
         const z = l0 * pr[a + 2] + l1 * pr[b + 2] + l2 * pr[c + 2];
@@ -229,18 +263,26 @@ for (const d of dirs) {
 async function writeDebug(name, rgb) {
   if (!debugDir) return;
   fs.mkdirSync(debugDir, { recursive: true });
-  const png = await sharp(rgb, { raw: { width: SIZE, height: SIZE, channels: 3 } }).png().toBuffer();
+  const png = await sharp(rgb, { raw: { width: SIZE, height: SIZE, channels: 3 } })
+    .png()
+    .toBuffer();
   fs.writeFileSync(path.join(debugDir, `${name}.png`), png);
   // 形にこの模様を貼った glb（tools/body/.cache/view2.html で見る）
-  const json = meshJson("boot", "debug", count, pos, index);
-  json.images = [{ bufferView: 4, mimeType: "image/png" }];
+  const json = meshJson('boot', 'debug', count, pos, index);
+  json.images = [{ bufferView: 4, mimeType: 'image/png' }];
   json.textures = [{ source: 0 }];
   json.samplers = [{ magFilter: 9729, minFilter: 9729 }];
-  json.materials[0].pbrMetallicRoughness = { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.8 };
+  json.materials[0].pbrMetallicRoughness = {
+    baseColorTexture: { index: 0 },
+    metallicFactor: 0,
+    roughnessFactor: 0.8,
+  };
   json.materials[0].doubleSided = true;
-  fs.writeFileSync(path.join(debugDir, `${name}.glb`), glb(json, [pos, nrm, UV, index, new Uint8Array(png)]));
+  fs.writeFileSync(
+    path.join(debugDir, `${name}.glb`),
+    glb(json, [pos, nrm, UV, index, new Uint8Array(png)]),
+  );
 }
-
 
 // ---------- 塗り分け ----------
 // 底の上のはし：かかと（積み革）は高さ一定、前（つま先側）は底の下の面から一定の高さ（つま先は反り上がっている）。
@@ -322,11 +364,15 @@ for (let t = 0; t < SIZE * SIZE; t++) {
 
 // ---------- 模様 ----------
 async function texture(file) {
-  return sharp(path.join(src, "textures", file)).resize(SIZE, SIZE, { kernel: "lanczos3" }).removeAlpha().raw().toBuffer();
+  return sharp(path.join(src, 'textures', file))
+    .resize(SIZE, SIZE, { kernel: 'lanczos3' })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
 }
-const color = await texture("blinn1SG_baseColor.png");
-const normal = await texture("blinn1SG_normal.png");
-const orm = await texture("blinn1SG_metallicRoughness.png");
+const color = await texture('blinn1SG_baseColor.png');
+const normal = await texture('blinn1SG_normal.png');
+const orm = await texture('blinn1SG_metallicRoughness.png');
 const n = SIZE * SIZE;
 const lum = (i) => 0.299 * color[i * 3] + 0.587 * color[i * 3 + 1] + 0.114 * color[i * 3 + 2];
 
@@ -342,7 +388,12 @@ for (let pass = 0; pass < 8; pass++) {
       let u = 0;
       let s = 0;
       let d = 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
         const qx = x + dx;
         const qy = y + dy;
         if (qx < 0 || qy < 0 || qx >= SIZE || qy >= SIZE) continue;
@@ -383,7 +434,11 @@ const mask = Buffer.alloc(n * 3);
 for (let t = 0; t < n; t++) {
   let g = 0;
   let wsum = 0;
-  for (const [k, w] of [["upper", upper[t]], ["sole", sole[t]], ["inside", inside[t]]]) {
+  for (const [k, w] of [
+    ['upper', upper[t]],
+    ['sole', sole[t]],
+    ['inside', inside[t]],
+  ]) {
     if (w <= 0) continue;
     const f = 1 + (lum(t) / means[k] - 1) * CONTRAST[k];
     g += w * Math.max(0, f) * MEAN * 255;
@@ -398,46 +453,64 @@ for (let t = 0; t < n; t++) {
 }
 const img = (buf) => sharp(buf, { raw: { width: SIZE, height: SIZE, channels: 3 } });
 // 下地は灰色なので、1つの色の JPEG にする
-await img(base).toColourspace("b-w").jpeg({ quality: 88, mozjpeg: true }).toFile(path.join(outDir, "boot-base.jpg"));
-await img(mask).png({ compressionLevel: 9, palette: false }).toFile(path.join(outDir, "boot-mask.png"));
-await img(normal).jpeg({ quality: 88, mozjpeg: true }).toFile(path.join(outDir, "boot-normal.jpg"));
+await img(base)
+  .toColourspace('b-w')
+  .jpeg({ quality: 88, mozjpeg: true })
+  .toFile(path.join(outDir, 'boot-base.jpg'));
+await img(mask)
+  .png({ compressionLevel: 9, palette: false })
+  .toFile(path.join(outDir, 'boot-mask.png'));
+await img(normal).jpeg({ quality: 88, mozjpeg: true }).toFile(path.join(outDir, 'boot-normal.jpg'));
 // ORM：R が陰（AO）、G が粗さ。B（金属っぽさ）は使わないので 0 に
 for (let t = 0; t < n; t++) orm[t * 3 + 2] = 0;
-await img(orm).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(outDir, "boot-orm.jpg"));
+await img(orm).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(outDir, 'boot-orm.jpg'));
 
 if (debugDir) {
   const cls = Buffer.alloc(n * 3);
   for (let t = 0; t < n; t++) {
-    const c = [0, 1, 2].map((k) => Math.round(upper[t] * [200, 170, 120][k] + sole[t] * [60, 60, 60][k] + inside[t] * [60, 120, 220][k]));
+    const c = [0, 1, 2].map((k) =>
+      Math.round(
+        upper[t] * [200, 170, 120][k] + sole[t] * [60, 60, 60][k] + inside[t] * [60, 120, 220][k],
+      ),
+    );
     cls.set(c, t * 3);
   }
-  await writeDebug("classes", cls);
+  await writeDebug('classes', cls);
   const tinted = Buffer.alloc(n * 3);
   for (let t = 0; t < n; t++) {
     const g = base[t * 3] / (MEAN * 255);
-    const tint = [0, 1, 2].map((k) => upper[t] * [70, 45, 30][k] + sole[t] * [38, 32, 28][k] + inside[t] * [40, 30, 22][k]);
-    tinted.set(tint.map((v) => Math.min(255, Math.round(v * g))), t * 3);
+    const tint = [0, 1, 2].map(
+      (k) => upper[t] * [70, 45, 30][k] + sole[t] * [38, 32, 28][k] + inside[t] * [40, 30, 22][k],
+    );
+    tinted.set(
+      tint.map((v) => Math.min(255, Math.round(v * g))),
+      t * 3,
+    );
   }
-  await writeDebug("tinted", tinted);
-  console.log("debug:", { count, tris, height: height.toFixed(3), lid: LID.toFixed(3), means });
+  await writeDebug('tinted', tinted);
+  console.log('debug:', { count, tris, height: height.toFixed(3), lid: LID.toFixed(3), means });
 }
 
 // ---------- glb に書き出す（形だけ。模様はアプリで色を塗ってから貼る） ----------
 const json = meshJson(
-  "boot",
-  "Photoscanned Female Ankle Boots by TunnelVisionStudio (https://sketchfab.com/TunnelVisionStudio), CC BY 4.0",
+  'boot',
+  'Photoscanned Female Ankle Boots by TunnelVisionStudio (https://sketchfab.com/TunnelVisionStudio), CC BY 4.0',
   count,
   pos,
   index,
 );
-const rawFile = path.join(here, ".cache/boot-raw.glb");
+const rawFile = path.join(here, '.cache/boot-raw.glb');
 fs.writeFileSync(rawFile, glb(json, [pos, nrm, UV, index]));
-const gltfpack = path.join(here, "../../node_modules/.bin/gltfpack");
-const outFile = path.join(outDir, "boot.glb");
+const gltfpack = path.join(here, '../../node_modules/.bin/gltfpack');
+const outFile = path.join(outDir, 'boot.glb');
 // 三角形を 2 割に減らし（元は写真から作った細かい形。スマホでも軽く）、meshoptimizer で小さくする。
 // 模様の座標（UV）は材質に模様がないと消されるので -kv で残し、-vtf で量子化しない（戻し方が材質側に書かれるため）
-execFileSync(gltfpack, ["-i", rawFile, "-o", outFile, "-cc", "-si", process.env.BOOT_SI ?? "0.2", "-kn", "-kv", "-vtf"], { stdio: "inherit" });
+execFileSync(
+  gltfpack,
+  ['-i', rawFile, '-o', outFile, '-cc', '-si', process.env.BOOT_SI ?? '0.2', '-kn', '-kv', '-vtf'],
+  { stdio: 'inherit' },
+);
 const kb = (f) => (fs.statSync(path.join(outDir, f)).size / 1024).toFixed(0);
 console.log(
-  `ok: boot.glb ${kb("boot.glb")}KB, base ${kb("boot-base.jpg")}KB, mask ${kb("boot-mask.png")}KB, normal ${kb("boot-normal.jpg")}KB, orm ${kb("boot-orm.jpg")}KB`,
+  `ok: boot.glb ${kb('boot.glb')}KB, base ${kb('boot-base.jpg')}KB, mask ${kb('boot-mask.png')}KB, normal ${kb('boot-normal.jpg')}KB, orm ${kb('boot-orm.jpg')}KB`,
 );

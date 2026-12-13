@@ -1,8 +1,8 @@
 // 体の写真から読み取った体型（数字だけ）を端末に保存する。写真は保存しない。
 // コーデの提案でClaudeに送る情報（Profile）とは分けておき、外に送らない。
-import type { BodyScan } from "../body/types";
+import type { BodyScan } from '../body/types';
 
-const KEY = "freedom-closet:body-scan";
+const KEY = 'freedom-closet:body-scan';
 
 export function loadBodyScan(): BodyScan | undefined {
   try {

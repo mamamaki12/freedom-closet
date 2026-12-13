@@ -1,90 +1,90 @@
 // アプリ全体で使う服・コーデのデータ型。
 // AIの実装（端末内 / Claude API）が変わっても、画面とストレージはこの型だけを見る。
 
-export const CATEGORIES = ["tops", "outer", "bottoms", "onepiece", "shoes"] as const;
+export const CATEGORIES = ['tops', 'outer', 'bottoms', 'onepiece', 'shoes'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
-  tops: "トップス",
-  outer: "アウター",
-  bottoms: "ボトムス",
-  onepiece: "ワンピース",
-  shoes: "シューズ",
+  tops: 'トップス',
+  outer: 'アウター',
+  bottoms: 'ボトムス',
+  onepiece: 'ワンピース',
+  shoes: 'シューズ',
 };
 
 export const COLOR_NAMES = [
-  "black",
-  "white",
-  "gray",
-  "navy",
-  "blue",
-  "lightblue",
-  "beige",
-  "brown",
-  "khaki",
-  "green",
-  "red",
-  "pink",
-  "yellow",
-  "orange",
-  "purple",
+  'black',
+  'white',
+  'gray',
+  'navy',
+  'blue',
+  'lightblue',
+  'beige',
+  'brown',
+  'khaki',
+  'green',
+  'red',
+  'pink',
+  'yellow',
+  'orange',
+  'purple',
 ] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
 
 /** 柄。無地以外は「柄は1点まで」のルールでコーデの点数に効く */
-export const PATTERNS = ["solid", "stripe", "check", "floral", "dot", "print"] as const;
+export const PATTERNS = ['solid', 'stripe', 'check', 'floral', 'dot', 'print'] as const;
 export type Pattern = (typeof PATTERNS)[number];
 
 export const PATTERN_LABELS: Record<Pattern, string> = {
-  solid: "無地",
-  stripe: "ボーダー・ストライプ",
-  check: "チェック",
-  floral: "花柄",
-  dot: "ドット",
-  print: "柄もの",
+  solid: '無地',
+  stripe: 'ボーダー・ストライプ',
+  check: 'チェック',
+  floral: '花柄',
+  dot: 'ドット',
+  print: '柄もの',
 };
 
 /** 服の名前の前に付ける短い言い方（「花柄のシャツ」など）。無地は何も付けない */
 export const PATTERN_SHORT: Record<Pattern, string> = {
-  solid: "",
-  stripe: "ボーダー",
-  check: "チェック",
-  floral: "花柄",
-  dot: "ドット",
-  print: "柄",
+  solid: '',
+  stripe: 'ボーダー',
+  check: 'チェック',
+  floral: '花柄',
+  dot: 'ドット',
+  print: '柄',
 };
 
-export const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 export type Season = (typeof SEASONS)[number];
 
 export const SEASON_LABELS: Record<Season, string> = {
-  spring: "春",
-  summer: "夏",
-  autumn: "秋",
-  winter: "冬",
+  spring: '春',
+  summer: '夏',
+  autumn: '秋',
+  winter: '冬',
 };
 
-export const FORMALITIES = ["casual", "smart", "formal"] as const;
+export const FORMALITIES = ['casual', 'smart', 'formal'] as const;
 export type Formality = (typeof FORMALITIES)[number];
 
 export const FORMALITY_LABELS: Record<Formality, string> = {
-  casual: "カジュアル",
-  smart: "きれいめ",
-  formal: "フォーマル",
+  casual: 'カジュアル',
+  smart: 'きれいめ',
+  formal: 'フォーマル',
 };
 
 /** 1=薄手 2=普通 3=厚手 */
 export type Warmth = 1 | 2 | 3;
 
-export const PURPOSES = ["everyday", "work", "date", "outdoor", "formal"] as const;
+export const PURPOSES = ['everyday', 'work', 'date', 'outdoor', 'formal'] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
 export const PURPOSE_LABELS: Record<Purpose, string> = {
-  everyday: "普段・買い物",
-  work: "仕事・学校",
-  date: "デート・食事",
-  outdoor: "アウトドア",
-  formal: "式・改まった場",
+  everyday: '普段・買い物',
+  work: '仕事・学校',
+  date: 'デート・食事',
+  outdoor: 'アウトドア',
+  formal: '式・改まった場',
 };
 
 /** 写真を除いた服の情報。AIに渡すのはこちら（写真は端末から出さない）。 */
@@ -200,7 +200,7 @@ export interface PurchaseSuggestion {
 }
 
 export function outfitKey(garmentIds: string[]): string {
-  return [...garmentIds].sort().join("+");
+  return [...garmentIds].sort().join('+');
 }
 
 export function toInfo(g: Garment): GarmentInfo {
@@ -209,6 +209,6 @@ export function toInfo(g: Garment): GarmentInfo {
 }
 
 /** 無地かどうか（省略は無地） */
-export function isPatterned(g: Pick<GarmentInfo, "pattern">): boolean {
-  return !!g.pattern && g.pattern !== "solid";
+export function isPatterned(g: Pick<GarmentInfo, 'pattern'>): boolean {
+  return !!g.pattern && g.pattern !== 'solid';
 }

@@ -261,7 +261,8 @@ export function cleanMask(mask: Uint8Array, w: number, h: number, r: number): Ui
   }
   const max = Math.max(0, ...areas);
   const out = new Uint8Array(w * h);
-  for (let i = 0; i < out.length; i++) out[i] = label[i] >= 0 && areas[label[i]] >= max * 0.25 ? 1 : 0;
+  for (let i = 0; i < out.length; i++)
+    out[i] = label[i] >= 0 && areas[label[i]] >= max * 0.25 ? 1 : 0;
   return out;
 }
 
@@ -357,7 +358,13 @@ export function columnSpans(
  * 肩の上の列（首のまん中 c から外へ half の 0.4〜0.66 倍）の上端を、外れ値（ハンガーの棒など）をのぞいて直線にし、
  * 首の付け根（c から neck）での高さを出す。dir は左（-1）か右（1）
  */
-function shoulderAt(top: Float32Array, c: number, half: number, neck: number, dir: 1 | -1): number | undefined {
+function shoulderAt(
+  top: Float32Array,
+  c: number,
+  half: number,
+  neck: number,
+  dir: 1 | -1,
+): number | undefined {
   const n = top.length;
   const xs: number[] = [];
   const ys: number[] = [];
@@ -370,7 +377,10 @@ function shoulderAt(top: Float32Array, c: number, half: number, neck: number, di
   if (xs.length < 3) return undefined;
   const sorted = [...ys].sort((p, q) => p - q);
   const med = sorted[sorted.length >> 1];
-  const spread = Math.max(1, sorted[Math.floor(sorted.length * 0.75)] - sorted[Math.floor(sorted.length * 0.25)]);
+  const spread = Math.max(
+    1,
+    sorted[Math.floor(sorted.length * 0.75)] - sorted[Math.floor(sorted.length * 0.25)],
+  );
   let sx = 0;
   let sy = 0;
   let sxx = 0;
@@ -595,7 +605,8 @@ export function palette(
       s[3]++;
     }
     for (let c = 0; c < k; c++)
-      if (sum[c][3] > 0) centers[c] = [sum[c][0] / sum[c][3], sum[c][1] / sum[c][3], sum[c][2] / sum[c][3]];
+      if (sum[c][3] > 0)
+        centers[c] = [sum[c][0] / sum[c][3], sum[c][1] / sum[c][3], sum[c][2] / sum[c][3]];
   }
   const weight = new Array<number>(k).fill(0);
   // 区画ごとの、色ごとの画素の数
@@ -614,7 +625,9 @@ export function palette(
     cells++;
     for (let c = 0; c < k; c++) if (per[g * k + c] >= cellN[g] * 0.04) spread[c]++;
   }
-  const main = weight.map((wt, c) => wt >= 0.3 || (cells > 0 && spread[c] / cells >= 0.4 && wt >= 0.03));
+  const main = weight.map(
+    (wt, c) => wt >= 0.3 || (cells > 0 && spread[c] / cells >= 0.4 && wt >= 0.03),
+  );
   // 念のため、いちばん多い色は必ず地の色にする
   main[weight.indexOf(Math.max(...weight))] = true;
   return { centers, weight, main };
@@ -660,7 +673,10 @@ export function unlikeFraction(
       for (let c = 0; c < pal.centers.length; c++) {
         if (!pal.main[c]) continue;
         const [cr, cg, cb] = pal.centers[c];
-        near = Math.min(near, Math.hypot(data[i * 4] - cr, data[i * 4 + 1] - cg, data[i * 4 + 2] - cb));
+        near = Math.min(
+          near,
+          Math.hypot(data[i * 4] - cr, data[i * 4 + 1] - cg, data[i * 4 + 2] - cb),
+        );
       }
       if (near > tol) unlike++;
     }
@@ -739,7 +755,8 @@ export function pickSquare(
       usable[i] = 1;
       lum[i] = luma(data, i);
       const [c] = nearestColor(pal, r, g, b);
-      if (pal.centers[c] !== heavy && Math.hypot(r - heavy[0], g - heavy[1], b - heavy[2]) > 30) unlike[i] = 1;
+      if (pal.centers[c] !== heavy && Math.hypot(r - heavy[0], g - heavy[1], b - heavy[2]) > 30)
+        unlike[i] = 1;
     }
   // 「地」でないところ：いちばん多い色と違う色の、大きなかたまり（胸のプリント・ロゴ・ワッペン・片側の影）。
   // 細いもの・小さいもの（ボーダーの段、チェックの線、総柄の小さな柄）は縮めると消えるので、地のうちに入る
@@ -796,7 +813,8 @@ export function pickSquare(
         u ? lum[i] : 0,
         u ? lum[i] * lum[i] : 0,
       ];
-      for (let k = 0; k < layers; k++) sat[o + k] = v[k] + sat[up + k] + sat[left + k] - sat[diag + k];
+      for (let k = 0; k < layers; k++)
+        sat[o + k] = v[k] + sat[up + k] + sat[left + k] - sat[diag + k];
     }
   const sum = (sx: number, sy: number, s: number, k: number) =>
     sat[((sy + s) * W1 + sx + s) * layers + k] -
@@ -824,7 +842,11 @@ export function pickSquare(
             cx,
             cy,
             side: s,
-            mean: [sum(sx, sy, s, 3) / inside, sum(sx, sy, s, 4) / inside, sum(sx, sy, s, 5) / inside],
+            mean: [
+              sum(sx, sy, s, 3) / inside,
+              sum(sx, sy, s, 4) / inside,
+              sum(sx, sy, s, 5) / inside,
+            ],
           },
           odd: 1 - sum(sx, sy, s, 1) / inside,
           spread: Math.sqrt(Math.max(0, sum(sx, sy, s, 7) / inside - ml * ml)),
@@ -925,7 +947,12 @@ export function pushPullFill(px: Uint8ClampedArray, w: number, h: number): void 
     const p = levels[levels.length - 1];
     const nw = Math.max(1, Math.ceil(p.w / 2));
     const nh = Math.max(1, Math.ceil(p.h / 2));
-    const q: Level = { w: nw, h: nh, c: new Float32Array(nw * nh * 3), a: new Float32Array(nw * nh) };
+    const q: Level = {
+      w: nw,
+      h: nh,
+      c: new Float32Array(nw * nh * 3),
+      a: new Float32Array(nw * nh),
+    };
     for (let y = 0; y < nh; y++)
       for (let x = 0; x < nw; x++) {
         let a = 0;
@@ -985,7 +1012,7 @@ export function pushPullFill(px: Uint8ClampedArray, w: number, h: number): void 
 }
 
 /** 写真の服がどこに着るものか（生地の見本の選び方と、模様の大きさの基準が変わる） */
-export type PhotoKind = "upper" | "lower" | "shoes";
+export type PhotoKind = 'upper' | 'lower' | 'shoes';
 
 /** 写真のどこを何に使うかの計画（すべて縮めた写真の画素で） */
 export interface SwatchPlan {
@@ -1005,11 +1032,7 @@ export interface SwatchPlan {
  * 服の写真（縮めたもの）と切り抜きから、生地の見本の四角と模様の大きさの基準を決める。
  * mask がなければ（切り抜きに失敗）、写真の真ん中あたりを服とみなす。
  */
-export function planSwatches(
-  img: Shot,
-  mask: Uint8Array | undefined,
-  kind: PhotoKind,
-): SwatchPlan {
+export function planSwatches(img: Shot, mask: Uint8Array | undefined, kind: PhotoKind): SwatchPlan {
   const { width: w, height: h } = img;
   let [x0, x1, y0, y1] = mask
     ? maskBox(mask, w, h)
@@ -1021,7 +1044,7 @@ export function planSwatches(
   const bh = y1 - y0 + 1;
   let bodyU: [number, number] = mask ? bodyRange(mask, w, x0, x1, y0, y1) : [0, 1];
   // 上に着る服は、胴の範囲を首のまん中にそろえる（前立てやプリントが3Dのまん中に来るように）
-  if (mask && kind === "upper" && bodyU[1] - bodyU[0] < 1) {
+  if (mask && kind === 'upper' && bodyU[1] - bodyU[0] < 1) {
     const [top] = columnSpans(mask, w, x0, x1, y0, y1);
     const c = neckCenter(top, bodyU) / bw;
     const half = (bodyU[1] - bodyU[0]) / 2;
@@ -1030,7 +1053,7 @@ export function planSwatches(
   const tx0 = x0 + bodyU[0] * bw;
   const tx1 = x0 + bodyU[1] * bw;
   const refPx =
-    kind === "upper"
+    kind === 'upper'
       ? (bodyU[1] - bodyU[0]) * bw
       : mask
         ? Math.max(bw * 0.3, rowWidth(mask, w, y0 + Math.round(bh * 0.08), x0, x1))
@@ -1040,27 +1063,39 @@ export function planSwatches(
   const inTorso = (x: number) => x >= tx0 && x <= tx1;
   const inSleeve = (x: number) => x < tx0 - 1 || x > tx1 + 1;
   const background = mask ? backgroundColor(mask, img) : undefined;
-  const body = pickSquare(all, img, box, [0.3, 0.24, 0.18, 0.13, 0.09].map((f) => f * short), {
-    allow: kind === "upper" ? inTorso : undefined,
-    background,
-    // トップスはえり・肩の縫い目を避ける（上の 14% は使わない）
-    within: kind === "upper" ? [x0, x1, y0 + Math.round(bh * 0.14), y1] : undefined,
-    prefer:
-      kind === "upper"
-        ? [tx0 + (tx1 - tx0) * 0.3, y0 + bh * 0.62]
-        : kind === "lower"
-          ? [x0 + bw * 0.3, y0 + bh * 0.5]
-          : [x0 + bw / 2, y0 + bh / 2],
-  });
+  const body = pickSquare(
+    all,
+    img,
+    box,
+    [0.3, 0.24, 0.18, 0.13, 0.09].map((f) => f * short),
+    {
+      allow: kind === 'upper' ? inTorso : undefined,
+      background,
+      // トップスはえり・肩の縫い目を避ける（上の 14% は使わない）
+      within: kind === 'upper' ? [x0, x1, y0 + Math.round(bh * 0.14), y1] : undefined,
+      prefer:
+        kind === 'upper'
+          ? [tx0 + (tx1 - tx0) * 0.3, y0 + bh * 0.62]
+          : kind === 'lower'
+            ? [x0 + bw * 0.3, y0 + bh * 0.5]
+            : [x0 + bw / 2, y0 + bh / 2],
+    },
+  );
   // 袖の色が胴とはっきり違う服（袖だけ黒いラグランなど）は、袖の見本を別に取る。
   // 袖の画素の半分以上が、胴の地の色のどれとも違うときだけ（ボーダーの紺の段だけを拾って誤らないように）
-  const torsoPal = kind === "upper" && mask ? palette(all, img, box, inTorso) : undefined;
+  const torsoPal = kind === 'upper' && mask ? palette(all, img, box, inTorso) : undefined;
   const distinct = !!torsoPal && unlikeFraction(all, img, box, torsoPal, inSleeve) > 0.5;
   const sleeve = distinct
-    ? pickSquare(all, img, box, [0.16, 0.12, 0.09].map((f) => f * short), {
-        allow: inSleeve,
-        background,
-      })
+    ? pickSquare(
+        all,
+        img,
+        box,
+        [0.16, 0.12, 0.09].map((f) => f * short),
+        {
+          allow: inSleeve,
+          background,
+        },
+      )
     : undefined;
   return { box, bodyU, refPx, body, sleeve };
 }
@@ -1073,7 +1108,12 @@ export function planSwatches(
  * 「生地でないところ」とし、そのかたまりのうち seed とつながり、region の下のはしまで続かない（前立てや
  * 前の開きではない）ものを返す。胸のプリントやロゴは seed とつながらないので残る
  */
-export function hangingTags(photo: Shot, cloth: Shot, seed: Float32Array, region: Uint8Array): Uint8Array {
+export function hangingTags(
+  photo: Shot,
+  cloth: Shot,
+  seed: Float32Array,
+  region: Uint8Array,
+): Uint8Array {
   const { width: w, height: h } = photo;
   const out = new Uint8Array(w * h);
   let [x0, x1, y0, y1] = [w, -1, h, -1];
@@ -1094,8 +1134,14 @@ export function hangingTags(photo: Shot, cloth: Shot, seed: Float32Array, region
   const part = new Uint8ClampedArray(pw * ph * 4);
   for (let y = 0; y < ph; y++)
     for (let x = 0; x < pw; x++)
-      for (let c = 0; c < 4; c++) part[(y * pw + x) * 4 + c] = cloth.data[((y0 + y * 2) * w + x0 + x * 2) * 4 + c];
-  const pal = palette(new Uint8Array(pw * ph).fill(1), { width: pw, height: ph, data: part }, [0, pw - 1, 0, ph - 1]);
+      for (let c = 0; c < 4; c++)
+        part[(y * pw + x) * 4 + c] = cloth.data[((y0 + y * 2) * w + x0 + x * 2) * 4 + c];
+  const pal = palette(new Uint8Array(pw * ph).fill(1), { width: pw, height: ph, data: part }, [
+    0,
+    pw - 1,
+    0,
+    ph - 1,
+  ]);
   if (!pal) return out;
   const K = pal.centers.length;
   /** 生地の見本のどの色からもこれより遠い色は、生地にない色 */
@@ -1124,7 +1170,12 @@ export function hangingTags(photo: Shot, cloth: Shot, seed: Float32Array, region
         for (let fx = x0; fx <= x1; fx++) {
           const i = fy * w + fx;
           if (!inside(i)) continue;
-          const [c, d] = nearestColor(pal, img.data[i * 4], img.data[i * 4 + 1], img.data[i * 4 + 2]);
+          const [c, d] = nearestColor(
+            pal,
+            img.data[i * 4],
+            img.data[i * 4 + 1],
+            img.data[i * 4 + 2],
+          );
           cnt[(d > FAR ? K : c) * cw + ((fx - ox) >> 1)]++;
         }
       row.fill(0);
@@ -1143,7 +1194,10 @@ export function hangingTags(photo: Shot, cloth: Shot, seed: Float32Array, region
     const e = Math.max(0, y - R);
     const f = Math.min(ch, y + R + 1);
     const base = c * plane;
-    return (S[base + f * W1 + b] - S[base + e * W1 + b] - S[base + f * W1 + a] + S[base + e * W1 + a]) / win;
+    return (
+      (S[base + f * W1 + b] - S[base + e * W1 + b] - S[base + f * W1 + a] + S[base + e * W1 + a]) /
+      win
+    );
   };
   const clothS = sums(cloth, () => true);
   const photoS = sums(photo, (i) => region[i] === 1);
@@ -1151,7 +1205,8 @@ export function hangingTags(photo: Shot, cloth: Shot, seed: Float32Array, region
   const most = new Float32Array(K + 1);
   for (let y = 0; y < ch; y++)
     for (let x = 0; x < cw; x++)
-      if (region[at(x, y)]) for (let c = 0; c <= K; c++) most[c] = Math.max(most[c], share(clothS, c, x, y));
+      if (region[at(x, y)])
+        for (let c = 0; c <= K; c++) most[c] = Math.max(most[c], share(clothS, c, x, y));
   const odd = new Uint8Array(cw * ch);
   for (let y = 0; y < ch; y++)
     for (let x = 0; x < cw; x++) {
@@ -1190,7 +1245,8 @@ export function hangingTags(photo: Shot, cloth: Shot, seed: Float32Array, region
       }
     }
     // 1 画素おきに数えているので、面積は 4 倍
-    if (touches && bottom < y1 - 3 && comp.length * 4 < area * 0.3) for (const i of comp) keep[i] = 1;
+    if (touches && bottom < y1 - 3 && comp.length * 4 < area * 0.3)
+      for (const i of comp) keep[i] = 1;
   }
   // 値札のふち（写真を縮めたときのにじみ・糸）まで。元の画素で 4 画素ほど広げる
   const grown = dilate(keep, cw, ch, 2);

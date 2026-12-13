@@ -3,8 +3,8 @@
 // - Content-Type：application/json だけ（ほかのサイトが下準備なしで送れる text/plain などは断る）
 // - 合言葉：RELAY_ACCESS_CODE を決めると、アプリの設定に同じ合言葉を入れた端末だけが使える
 // - 回数：1つのIPアドレスから10分あたり何回まで、Claude は1日（日本時間）に合計何回まで
-import { createHash, timingSafeEqual } from "node:crypto";
-import type { IncomingHttpHeaders } from "node:http";
+import { createHash, timingSafeEqual } from 'node:crypto';
+import type { IncomingHttpHeaders } from 'node:http';
 
 export interface RelayConfig {
   /** 受け付けるアプリのオリジン（ALLOWED_ORIGIN、カンマ区切り）。空なら開発用に、この端末の中（localhost）のページだけ */
@@ -22,7 +22,7 @@ export interface RelayConfig {
 export const WINDOW_MS = 10 * 60 * 1000;
 
 function count(value: string | undefined, fallback: number): number {
-  if (value === undefined || value.trim() === "") return fallback;
+  if (value === undefined || value.trim() === '') return fallback;
   const n = Number(value);
   return Number.isInteger(n) && n >= 0 ? n : fallback;
 }
@@ -30,7 +30,7 @@ function count(value: string | undefined, fallback: number): number {
 export function configFromEnv(env: Record<string, string | undefined> = process.env): RelayConfig {
   return {
     allowedOrigins: parseOrigins(env.ALLOWED_ORIGIN),
-    accessCode: (env.RELAY_ACCESS_CODE ?? "").trim(),
+    accessCode: (env.RELAY_ACCESS_CODE ?? '').trim(),
     trustProxy: count(env.TRUST_PROXY, 0),
     perIpPer10Min: count(env.RATE_LIMIT_PER_10MIN, 120),
     claudePerDay: count(env.CLAUDE_DAILY_LIMIT, 300),
@@ -39,13 +39,13 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
 
 /** 「https://a.example, https://b.example/」を、末尾の / を除いた一覧にする */
 export function parseOrigins(value: string | undefined): string[] {
-  return (value ?? "")
-    .split(",")
-    .map((s) => s.trim().replace(/\/+$/, ""))
+  return (value ?? '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 }
 
-const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
  * このリクエストを受けてよいか（ブラウザが付ける Origin で見る）。
@@ -71,40 +71,51 @@ export function isJsonContentType(value: string | undefined): boolean {
 function rateKey(ip: string): string {
   const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
   if (v4) return v4[1];
-  if (!ip.includes(":")) return ip;
-  const [head, tail] = ip.replace(/%.*$/, "").toLowerCase().split("::");
-  const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
-  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.replace(/%.*$/, '').toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [
+          ...left,
+          ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'),
+          ...right,
+        ];
   return `${groups
     .slice(0, 4)
-    .map((g) => g.replace(/^0+(?=.)/, ""))
-    .join(":")}::/64`;
+    .map((g) => g.replace(/^0+(?=.)/, ''))
+    .join(':')}::/64`;
 }
 
 /**
  * 回数を数える相手（接続元のIPアドレス）。プロキシの後ろでは、プロキシが X-Forwarded-For の右端に足したアドレスを使う
  * （左側は送る側が自由に書けるので、そこを信じると回数制限をすり抜けられる）
  */
-export function clientKey(headers: IncomingHttpHeaders, remoteAddress: string | undefined, trustProxy: number): string {
+export function clientKey(
+  headers: IncomingHttpHeaders,
+  remoteAddress: string | undefined,
+  trustProxy: number,
+): string {
   if (trustProxy > 0) {
-    const raw = headers["x-forwarded-for"];
-    const list = (Array.isArray(raw) ? raw.join(",") : (raw ?? ""))
-      .split(",")
+    const raw = headers['x-forwarded-for'];
+    const list = (Array.isArray(raw) ? raw.join(',') : (raw ?? ''))
+      .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
     const ip = list[list.length - trustProxy];
     if (ip) return rateKey(ip);
   }
-  return rateKey(remoteAddress ?? "unknown");
+  return rateKey(remoteAddress ?? 'unknown');
 }
 
 /** 合言葉が合っているか。かかる時間から推測されないよう、同じ長さのハッシュどうしで比べる */
 export function accessCodeMatches(given: string | string[] | undefined, expected: string): boolean {
   if (!expected) return true;
-  if (typeof given !== "string") return false;
-  const a = createHash("sha256").update(given).digest();
-  const b = createHash("sha256").update(expected).digest();
+  if (typeof given !== 'string') return false;
+  const a = createHash('sha256').update(given).digest();
+  const b = createHash('sha256').update(expected).digest();
   return timingSafeEqual(a, b);
 }
 
@@ -130,7 +141,8 @@ export class RateLimiter {
       entry = { count: 0, resetAt: t + this.windowMs };
       this.hits.set(key, entry);
     }
-    if (entry.count >= this.limit) return { ok: false, retryAfterSec: Math.ceil((entry.resetAt - t) / 1000) };
+    if (entry.count >= this.limit)
+      return { ok: false, retryAfterSec: Math.ceil((entry.resetAt - t) / 1000) };
     entry.count++;
     return { ok: true };
   }
@@ -144,7 +156,7 @@ export class RateLimiter {
 
 /** 日本時間の1日ごとの合計回数 */
 export class DailyLimit {
-  private day = "";
+  private day = '';
   private used = 0;
 
   constructor(

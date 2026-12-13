@@ -1,8 +1,8 @@
 // バックアップのお知らせ。服の写真は端末の中にだけあるので、しばらく書き出していないときにクローゼットで知らせる。
-import type { Garment } from "../domain/types";
+import type { Garment } from '../domain/types';
 
-const LAST_KEY = "freedom-closet:last-backup";
-const SNOOZE_KEY = "freedom-closet:backup-snooze";
+const LAST_KEY = 'freedom-closet:last-backup';
+const SNOOZE_KEY = 'freedom-closet:backup-snooze';
 const DAY = 86_400_000;
 
 /** 服がこれだけ登録されたら、はじめてのバックアップをすすめる */
@@ -12,20 +12,20 @@ export const REMIND_AFTER_DAYS = 30;
 /** 「あとで」を押したら、これだけ待つ */
 export const SNOOZE_DAYS = 14;
 
-export type BackupReminder = { kind: "never" } | { kind: "stale"; days: number };
+export type BackupReminder = { kind: 'never' } | { kind: 'stale'; days: number };
 
 export function backupReminder(
-  garments: Pick<Garment, "createdAt">[],
+  garments: Pick<Garment, 'createdAt'>[],
   lastBackupAt: number | undefined,
   snoozedUntil: number | undefined,
   now = Date.now(),
 ): BackupReminder | null {
   if (garments.length < FIRST_REMINDER_AT) return null;
   if (snoozedUntil && snoozedUntil > now) return null;
-  if (!lastBackupAt) return { kind: "never" };
+  if (!lastBackupAt) return { kind: 'never' };
   const days = Math.floor((now - lastBackupAt) / DAY);
   if (days < REMIND_AFTER_DAYS) return null;
-  return garments.some((g) => g.createdAt > lastBackupAt) ? { kind: "stale", days } : null;
+  return garments.some((g) => g.createdAt > lastBackupAt) ? { kind: 'stale', days } : null;
 }
 
 function readTime(key: string): number | undefined {
