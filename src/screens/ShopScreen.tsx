@@ -1,15 +1,30 @@
 // 買い足し提案。買う服の種類・色を決めて、ユニクロ・GUの公式サイトの検索結果へつなぐ。
-import { Check, ChevronDown, ChevronRight, Ruler, Search, ShoppingBag, SlidersHorizontal } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ClosetAI } from "../ai";
-import { ColorChips, ColorDot, errorMessage, GarmentChip, GarmentFace } from "../components/common";
-import { BtnText, ICON } from "../components/icons";
-import { colorLabel } from "../domain/colors";
-import { recommendSize, type Profile } from "../domain/profile";
-import { CATEGORY_LABELS, toInfo, type ColorName, type Feedback, type Garment, type PurchaseSuggestion } from "../domain/types";
-import { findCurated } from "../shop/curated";
-import { outfitGainLabel } from "../shop/labels";
-import { searchLinks } from "../shop/links";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Ruler,
+  Search,
+  ShoppingBag,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ClosetAI } from '../ai';
+import { ColorChips, ColorDot, errorMessage, GarmentChip, GarmentFace } from '../components/common';
+import { BtnText, ICON } from '../components/icons';
+import { colorLabel } from '../domain/colors';
+import { recommendSize, type Profile } from '../domain/profile';
+import {
+  CATEGORY_LABELS,
+  toInfo,
+  type ColorName,
+  type Feedback,
+  type Garment,
+  type PurchaseSuggestion,
+} from '../domain/types';
+import { findCurated } from '../shop/curated';
+import { outfitGainLabel } from '../shop/labels';
+import { searchLinks } from '../shop/links';
 
 export function ShopScreen({
   ai,
@@ -25,8 +40,8 @@ export function ShopScreen({
   onGoSettings: () => void;
 }) {
   const [avoidColors, setAvoidColors] = useState<ColorName[]>([]);
-  const [preferenceInput, setPreferenceInput] = useState("");
-  const [budgetInput, setBudgetInput] = useState("");
+  const [preferenceInput, setPreferenceInput] = useState('');
+  const [budgetInput, setBudgetInput] = useState('');
   const [extra, setExtra] = useState<{ preference?: string; budgetYen?: number }>({});
   const [result, setResult] = useState<PurchaseSuggestion[]>();
   const [loading, setLoading] = useState(false);
@@ -37,7 +52,9 @@ export function ShopScreen({
   feedbackRef.current = feedback;
   const closetJson = useMemo(() => JSON.stringify(garments.map(toInfo)), [garments]);
   const profileJson = JSON.stringify(profile);
-  const knowsSize = !!(profile.usualSize && Object.values(profile.usualSize).some(Boolean)) || !!(profile.heightCm && profile.fit);
+  const knowsSize =
+    !!(profile.usualSize && Object.values(profile.usualSize).some(Boolean)) ||
+    !!(profile.heightCm && profile.fit);
 
   // 画面を開いたらすぐ提案する。避けたい色を変えたらすぐ出し直す
   useEffect(() => {
@@ -65,27 +82,36 @@ export function ShopScreen({
   }
 
   const conditionSummary =
-    [avoidColors.length ? `${avoidColors.map(colorLabel).join("・")}以外` : "", extra.preference ?? "", extra.budgetYen ? `${extra.budgetYen}円まで` : ""]
+    [
+      avoidColors.length ? `${avoidColors.map(colorLabel).join('・')}以外` : '',
+      extra.preference ?? '',
+      extra.budgetYen ? `${extra.budgetYen}円まで` : '',
+    ]
       .filter(Boolean)
-      .join("／") || "指定なし";
+      .join('／') || '指定なし';
 
   return (
     <section className="panel">
       <h2>買い足すなら</h2>
-      <p className="hint">手持ちの服と合わせやすく、コーデが増える服を選びました。商品はユニクロ・GUの公式サイトで探せます。</p>
+      <p className="hint">
+        手持ちの服と合わせやすく、コーデが増える服を選びました。商品はユニクロ・GUの公式サイトで探せます。
+      </p>
 
       {/* たたんだ行は、コーデの「今：…」と同じ灰色の囲みにそろえる */}
       <details className="more fold">
         <summary>
           <SlidersHorizontal {...ICON} />
-          <span className="fold-label">条件を変える</span> <span className="hint">{conditionSummary}</span>
+          <span className="fold-label">条件を変える</span>{' '}
+          <span className="hint">{conditionSummary}</span>
           <ChevronRight className="fold-chevron" {...ICON} />
         </summary>
         <div className="more-body">
           <p className="hint">避けたい色</p>
           <ColorChips
             value={avoidColors}
-            onToggle={(c) => setAvoidColors((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]))}
+            onToggle={(c) =>
+              setAvoidColors((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]))
+            }
           />
           <form className="row wrap" onSubmit={applyExtra}>
             <input
@@ -123,7 +149,9 @@ export function ShopScreen({
       )}
       {loading && <p className="hint">考え中…</p>}
       {error && <p className="error">{error}</p>}
-      {result && result.length === 0 && <p className="empty">今の手持ちで十分そうです。服を登録すると提案が変わります。</p>}
+      {result && result.length === 0 && (
+        <p className="empty">今の手持ちで十分そうです。服を登録すると提案が変わります。</p>
+      )}
 
       {result?.map((s) => {
         const curated = findCurated(s);
@@ -147,7 +175,9 @@ export function ShopScreen({
                     {/* 文はひとまとまりで折り返す（狭い画面で「サイズの目 / 安：」のように割れないように） */}
                     <span>
                       サイズの目安：<strong>{size.size}</strong>
-                      <span className="hint">{size.basis === "usual" ? "（いつものサイズ）" : "（身長・体重から）"}</span>
+                      <span className="hint">
+                        {size.basis === 'usual' ? '（いつものサイズ）' : '（身長・体重から）'}
+                      </span>
                     </span>
                   </p>
                 )
@@ -158,8 +188,10 @@ export function ShopScreen({
               // （開いたままだと案ごとに2〜3行を使い、買い足しの画面がとても長くなるため）
               // 増えるコーデの数も、この1行の2段目に出す（説明文では繰り返さない）
               const matches = s.matchesWith.flatMap((id) => byId.get(id) ?? []);
-              const gain = s.newOutfitCount > 0 ? `コーデ ${outfitGainLabel(s.newOutfitCount)}` : undefined;
-              if (!matches.length) return gain ? <p className="matches-gain alone">{gain}</p> : null;
+              const gain =
+                s.newOutfitCount > 0 ? `コーデ ${outfitGainLabel(s.newOutfitCount)}` : undefined;
+              if (!matches.length)
+                return gain ? <p className="matches-gain alone">{gain}</p> : null;
               return (
                 <details className="matches">
                   <summary>
@@ -187,15 +219,28 @@ export function ShopScreen({
             {/* 検索のボタンは同じ幅で横いっぱいに並べ、上の1行と左右の端をそろえる */}
             <div className="actions shop-links">
               {curated.map((c) => (
-                <a key={c.url} className="btn primary" href={c.url} target="_blank" rel="noopener noreferrer">
+                <a
+                  key={c.url}
+                  className="btn primary"
+                  href={c.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <ShoppingBag {...ICON} />
                   {c.store}：{c.name}
                 </a>
               ))}
               {searchLinks(s.searchQuery).map((l) => (
-                <a key={l.store} className="btn" href={l.url} target="_blank" rel="noopener noreferrer" title={l.label}>
+                <a
+                  key={l.store}
+                  className="btn"
+                  href={l.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={l.label}
+                >
                   <Search {...ICON} />
-                  <BtnText text={l.label} short={l.store === "UNIQLO" ? "ユニクロ" : "GU"} />
+                  <BtnText text={l.label} short={l.store === 'UNIQLO' ? 'ユニクロ' : 'GU'} />
                 </a>
               ))}
             </div>

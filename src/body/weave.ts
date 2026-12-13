@@ -1,8 +1,8 @@
 // 布の表面の細かい凹凸（編み目・織り目・起毛など）を、つなぎ目なくくり返せる小さな模様にする。
 //   R：高さ（0〜1）、G：糸の色のむら（0.5 が平均）、B：デニムの白い横糸が見えるところ（0〜1）
 // 3Dでは、服の上の位置から前・横・上の3方向に当てて使う（model3d.ts の fabric。服の縦の向きが糸のたての向き）。
-import * as THREE from "three";
-import type { Weave } from "./fabric";
+import * as THREE from 'three';
+import type { Weave } from './fabric';
 
 const S = 256;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -31,7 +31,14 @@ function noise(u: number, v: number, period: number, seed: number): number {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
-function fbm(u: number, v: number, base: number, octaves: number, seed: number, gain = 0.5): number {
+function fbm(
+  u: number,
+  v: number,
+  base: number,
+  octaves: number,
+  seed: number,
+  gain = 0.5,
+): number {
   let s = 0;
   let w = 1;
   let tot = 0;
@@ -60,7 +67,13 @@ function stitch(fx: number, fy: number): number {
 }
 
 /** 天竺編み（V の字がたてに並ぶ）：cols × rows の目。目ごとに少し高さと色を変える */
-function stockinette(u: number, v: number, cols: number, rows: number, seed: number): [number, number] {
+function stockinette(
+  u: number,
+  v: number,
+  cols: number,
+  rows: number,
+  seed: number,
+): [number, number] {
   const x = u * cols;
   const y = v * rows;
   const i = Math.floor(x);
@@ -79,20 +92,20 @@ function generate(kind: Weave): Uint8Array {
       let g = 0.5;
       let b = 0;
       switch (kind) {
-        case "jersey": {
+        case 'jersey': {
           const [k, r] = stockinette(u, v, 16, 20, 3);
           h = k * 0.9 + fbm(u, v, 32, 2, 5) * 0.1;
           g = 0.5 + (r - 0.5) * 0.25 + (fbm(u, v, 8, 3, 9) - 0.5) * 0.5;
           break;
         }
-        case "knit": {
+        case 'knit': {
           const [k, r] = stockinette(u, v, 8, 10, 4);
           // 毛羽
           h = k * 0.85 + fbm(u, v, 64, 2, 7) * 0.15;
           g = 0.5 + (r - 0.5) * 0.35 + (fbm(u, v, 16, 3, 11) - 0.5) * 0.6;
           break;
         }
-        case "rib": {
+        case 'rib': {
           // ゴム編み：表目の列（V の目が浮き出る）と裏目の列（奥に沈む）が交互
           const x = u * 8;
           const f = x - Math.floor(x);
@@ -107,38 +120,38 @@ function generate(kind: Weave): Uint8Array {
           g += (fbm(u, v, 16, 3, 13) - 0.5) * 0.4;
           break;
         }
-        case "twill":
-        case "fineTwill":
-        case "plain": {
+        case 'twill':
+        case 'fineTwill':
+        case 'plain': {
           // 織り目：たて糸 N 本・よこ糸 N 本。あや織りはたて糸が3本（細かいあやは2本）またいで、1本ずつずれる
-          const N = kind === "twill" ? 40 : kind === "fineTwill" ? 48 : 40;
+          const N = kind === 'twill' ? 40 : kind === 'fineTwill' ? 48 : 40;
           const x = u * N;
           const y = v * N;
           const i = Math.floor(x);
           const j = Math.floor(y);
           const fx = x - i - 0.5;
           const fy = y - j - 0.5;
-          const rep = kind === "twill" ? 4 : kind === "fineTwill" ? 3 : 2;
-          const warpUp = kind === "plain" ? (i + j) % 2 === 0 : (i + (N - j)) % rep !== 0;
+          const rep = kind === 'twill' ? 4 : kind === 'fineTwill' ? 3 : 2;
+          const warpUp = kind === 'plain' ? (i + j) % 2 === 0 : (i + (N - j)) % rep !== 0;
           // たて糸ごとの太さ・色のむら（スラブ）。たてに長く続く
           const slub = noise(i / N, v, 6, 21 + i) - 0.5;
           if (warpUp) {
             h = 0.25 + 0.75 * yarn(fx * 2.1) * (0.85 + 0.3 * fade(1 - Math.abs(fy) * 2));
-            g = 0.5 + slub * (kind === "twill" ? 0.7 : 0.3);
+            g = 0.5 + slub * (kind === 'twill' ? 0.7 : 0.3);
             b = 0;
           } else {
             h = 0.2 + 0.7 * yarn(fy * 2.1);
             g = 0.5 + slub * 0.2;
-            b = kind === "twill" ? 0.6 + 0.4 * yarn(fy * 2) : 0;
+            b = kind === 'twill' ? 0.6 + 0.4 * yarn(fy * 2) : 0;
           }
           break;
         }
-        case "felt": {
+        case 'felt': {
           h = fbm(u, v, 16, 5, 31, 0.6);
           g = 0.5 + (fbm(u, v, 4, 4, 33) - 0.5) * 0.7;
           break;
         }
-        case "crinkle": {
+        case 'crinkle': {
           // しゃりっとしたしわ：とがった尾根のノイズ
           const r1 = 1 - Math.abs(fbm(u, v, 6, 3, 41) * 2 - 1);
           const r2 = 1 - Math.abs(fbm(u, v, 12, 2, 43) * 2 - 1);
@@ -146,7 +159,7 @@ function generate(kind: Weave): Uint8Array {
           g = 0.5;
           break;
         }
-        case "pebble": {
+        case 'pebble': {
           // 革のしぼ：くり返すボロノイの小部屋（部屋がふくらみ、境目がみぞ）
           const C = 14;
           const x = u * C;
@@ -171,7 +184,7 @@ function generate(kind: Weave): Uint8Array {
           g = 0.5 + (fbm(u, v, 8, 3, 55) - 0.5) * 0.3;
           break;
         }
-        case "wale": {
+        case 'wale': {
           // コーデュロイ：たての畝
           const x = u * 10;
           const f = x - Math.floor(x);
@@ -179,12 +192,12 @@ function generate(kind: Weave): Uint8Array {
           g = 0.5 + (h - 0.5) * 0.15;
           break;
         }
-        case "fleece": {
+        case 'fleece': {
           h = fbm(u, v, 24, 4, 71, 0.55) ** 1.3;
           g = 0.5 + (fbm(u, v, 12, 3, 73) - 0.5) * 0.5;
           break;
         }
-        case "smooth":
+        case 'smooth':
           break;
       }
       const o = (py * S + px) * 4;

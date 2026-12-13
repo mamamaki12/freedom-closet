@@ -8,9 +8,9 @@
 //   lapel … ジャケット・コートのえり（後ろはシャツのえりのように立ち、前は V 字のふちに沿って折り返す）
 // えりの断面（ふちに直角な切り口の形）を、ふちに沿って少しずつ変えながらつないで面にする。
 // 服の上にのるところは、服の面に沿わせてから少し浮かせる（肩や胸の丸みに埋もれないように）
-import * as THREE from "three";
-import type { Neck } from "../domain/look";
-import type { V3 } from "./human";
+import * as THREE from 'three';
+import type { Neck } from '../domain/look';
+import type { V3 } from './human';
 
 export type { Neck };
 
@@ -50,8 +50,8 @@ export interface Rim {
  * 面は材質ごとに頂点が分かれているので、同じ位置の頂点はまとめてから数える
  */
 export function neckRim(geo: THREE.BufferGeometry, cz: number, M = 192): Rim | undefined {
-  const P = geo.getAttribute("position").array as ArrayLike<number>;
-  const NN = geo.getAttribute("normal").array as ArrayLike<number>;
+  const P = geo.getAttribute('position').array as ArrayLike<number>;
+  const NN = geo.getAttribute('normal').array as ArrayLike<number>;
   const I = geo.getIndex()!.array as ArrayLike<number>;
   const nv = P.length / 3;
   const ids = new Map<string, number>();
@@ -113,7 +113,9 @@ export function neckRim(geo: THREE.BufferGeometry, cz: number, M = 192): Rim | u
   }
   if (!best) return undefined;
   const pts: V3[] = best.map((v) => [P[first[v] * 3], P[first[v] * 3 + 1], P[first[v] * 3 + 2]]);
-  const nrm: V3[] = best.map((v) => unit([NN[first[v] * 3], NN[first[v] * 3 + 1], NN[first[v] * 3 + 2]]));
+  const nrm: V3[] = best.map((v) =>
+    unit([NN[first[v] * 3], NN[first[v] * 3 + 1], NN[first[v] * 3 + 2]]),
+  );
   // 前のまん中（x が 0 をまたぐ前側の辺）から始める
   let start = 0;
   let startT = 0;
@@ -181,8 +183,8 @@ export function neckRim(geo: THREE.BufferGeometry, cz: number, M = 192): Rim | u
  * 法線の向きに h だけ浮かせる（服の面の細かいしわで、えりが波打たないように）
  */
 function surfaceOf(geo: THREE.BufferGeometry, minY: number) {
-  const P = geo.getAttribute("position").array as ArrayLike<number>;
-  const NN = geo.getAttribute("normal").array as ArrayLike<number>;
+  const P = geo.getAttribute('position').array as ArrayLike<number>;
+  const NN = geo.getAttribute('normal').array as ArrayLike<number>;
   const cand: number[] = [];
   for (let i = 0; i < P.length / 3; i++) if (P[i * 3 + 1] >= minY) cand.push(i);
   const SIG = 0.006;
@@ -324,11 +326,11 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   /** えりの切れ目（前の開き）。この長さより前のまん中に近いところには作らない */
   let gap = 0;
   switch (kind) {
-    case "crew":
-    case "v":
-    case "plain": {
-      const w = kind === "plain" ? 0.0035 : 0.0085;
-      const th = kind === "plain" ? 0.0011 : 0.0017;
+    case 'crew':
+    case 'v':
+    case 'plain': {
+      const w = kind === 'plain' ? 0.0035 : 0.0085;
+      const th = kind === 'plain' ? 0.0011 : 0.0017;
       section = (f) => [
         onCloth(f, w * 0.7, -0.0011),
         onCloth(f, 0.15 * w, -0.0009),
@@ -341,7 +343,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       ];
       break;
     }
-    case "collar": {
+    case 'collar': {
       // シャツのえり：台えり（首に沿って立つ）と羽（折り返して台えりをおおい、肩にのる）。
       // 前の端はとがって胸の上に下がる（えり先）
       gap = 0.0004;
@@ -369,7 +371,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       };
       break;
     }
-    case "lapel": {
+    case 'lapel': {
       // ジャケット・コートのえり：後ろと横はシャツのえりのように立って折り返し、前は V 字のふちから外へ
       // 折り返して胸にのる平らな下えり（ラペル）。ラペルは V の底で幅 0、上へ広がり、肩の近くで後ろのえりにつながる
       let yV = Infinity;
@@ -410,11 +412,15 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
           onCloth(f, W * 0.9, 0.0028),
           onCloth(f, W, 0.0018),
         ];
-        return collar.map((c, k) => [lerp(c[0], lapel[k][0], b), lerp(c[1], lapel[k][1], b), lerp(c[2], lapel[k][2], b)]);
+        return collar.map((c, k) => [
+          lerp(c[0], lapel[k][0], b),
+          lerp(c[1], lapel[k][1], b),
+          lerp(c[2], lapel[k][2], b),
+        ]);
       };
       break;
     }
-    case "stand": {
+    case 'stand': {
       // 立ちえり：首に沿って立ち、上のふちは丸く厚い
       const h = inp.puffy ? 0.03 : 0.022;
       const t = 0.0045 * puff;
@@ -435,7 +441,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       };
       break;
     }
-    case "hood": {
+    case 'hood': {
       // フード：首の後ろで立ち上がって丸く折り返し、ふくらんだまま背中にたたんで垂れる。
       // 横から前は、首のまわりの太い輪になって前で合わさる
       section = (f) => {
@@ -469,7 +475,11 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   const between = (j: number, t: number): Frame => {
     const a = frames[j];
     const b = frames[(j + 1) % M];
-    const mix = (u: V3, v: V3): V3 => [lerp(u[0], v[0], t), lerp(u[1], v[1], t), lerp(u[2], v[2], t)];
+    const mix = (u: V3, v: V3): V3 => [
+      lerp(u[0], v[0], t),
+      lerp(u[1], v[1], t),
+      lerp(u[2], v[2], t),
+    ];
     let psi = lerp(a.psi, b.psi < a.psi - Math.PI ? b.psi + 2 * Math.PI : b.psi, t);
     if (psi >= 2 * Math.PI) psi -= 2 * Math.PI;
     return {
@@ -548,13 +558,13 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
     }
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(index);
   geo.computeVertexNormals();
   if (!open) {
     // 閉じたところ（はじめと終わりの断面）の法線をそろえる（陰の筋が出ないように）
-    const nr = geo.getAttribute("normal").array as Float32Array;
+    const nr = geo.getAttribute('normal').array as Float32Array;
     const last = (C - 1) * K;
     for (let k = 0; k < K; k++) {
       const a = k * 3;

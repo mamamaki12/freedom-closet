@@ -1,4 +1,4 @@
-import type { Profile } from "../domain/profile";
+import type { Profile } from '../domain/profile';
 import type {
   Feedback,
   GarmentAnalysis,
@@ -7,9 +7,9 @@ import type {
   OutfitRequest,
   PurchaseRequest,
   PurchaseSuggestion,
-} from "../domain/types";
+} from '../domain/types';
 
-export type AIProviderId = "local" | "claude";
+export type AIProviderId = 'local' | 'claude';
 
 export interface AnalyzeOptions {
   signal?: AbortSignal;
@@ -53,7 +53,10 @@ export interface ClosetAI {
   analyzeGarment(photo: Blob, options?: AnalyzeOptions): Promise<GarmentAnalysis>;
   /** コーデ案を最大3つ。服の写真は渡さず、登録済みの情報だけで考える */
   suggestOutfits(input: OutfitInput, options?: { signal?: AbortSignal }): Promise<Outfit[]>;
-  suggestPurchases(input: PurchaseInput, options?: { signal?: AbortSignal }): Promise<PurchaseSuggestion[]>;
+  suggestPurchases(
+    input: PurchaseInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<PurchaseSuggestion[]>;
 }
 
 export const MAX_OUTFITS = 3;

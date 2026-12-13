@@ -1,17 +1,17 @@
 // 服の素材ごとの見え方：素材の決め方・布の表面の模様・しわとすその厚み
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { drape, hems, subdivide, type ClothMesh } from "../src/body/drape";
-import { FABRIC_SPECS, fabricOf, guessFabric, type Weave } from "../src/body/fabric";
-import { garmentPieces } from "../src/body/garments";
-import { fitHuman, parseHuman, type Human } from "../src/body/human";
-import { defaultScan } from "../src/body/measure";
-import { weavePixels } from "../src/body/weave";
-import type { LookShape } from "../src/domain/look";
-import type { Category } from "../src/domain/types";
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { drape, hems, subdivide, type ClothMesh } from '../src/body/drape';
+import { FABRIC_SPECS, fabricOf, guessFabric, type Weave } from '../src/body/fabric';
+import { garmentPieces } from '../src/body/garments';
+import { fitHuman, parseHuman, type Human } from '../src/body/human';
+import { defaultScan } from '../src/body/measure';
+import { weavePixels } from '../src/body/weave';
+import type { LookShape } from '../src/domain/look';
+import type { Category } from '../src/domain/types';
 
 async function load(): Promise<Human> {
-  const buf = readFileSync(new URL("../src/body/assets/human.glb", import.meta.url));
+  const buf = readFileSync(new URL('../src/body/assets/human.glb', import.meta.url));
   return parseHuman(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 const finite = (a: ArrayLike<number>) => {
@@ -19,41 +19,54 @@ const finite = (a: ArrayLike<number>) => {
   return true;
 };
 
-describe("素材の決め方", () => {
+describe('素材の決め方', () => {
   const cases: [Category, string, string][] = [
-    ["tops", "Tシャツ", "jersey"],
-    ["tops", "ポロシャツ", "jersey"],
-    ["tops", "シャツ", "shirting"],
-    ["tops", "ニット", "knit"],
-    ["tops", "パーカー", "sweat"],
-    ["tops", "ブラウス", "silky"],
-    ["bottoms", "デニム", "denim"],
-    ["bottoms", "ジーンズ", "denim"],
-    ["bottoms", "スラックス", "suiting"],
-    ["bottoms", "チノパンツ", "twill"],
-    ["bottoms", "プリーツスカート", "silky"],
-    ["outer", "トレンチコート", "twill"],
-    ["outer", "チェスターコート", "wool"],
-    ["outer", "ダウンジャケット", "down"],
-    ["outer", "ライダースジャケット", "leather"],
-    ["outer", "デニムジャケット", "denim"],
-    ["onepiece", "ワンピース", "silky"],
+    ['tops', 'Tシャツ', 'jersey'],
+    ['tops', 'ポロシャツ', 'jersey'],
+    ['tops', 'シャツ', 'shirting'],
+    ['tops', 'ニット', 'knit'],
+    ['tops', 'パーカー', 'sweat'],
+    ['tops', 'ブラウス', 'silky'],
+    ['bottoms', 'デニム', 'denim'],
+    ['bottoms', 'ジーンズ', 'denim'],
+    ['bottoms', 'スラックス', 'suiting'],
+    ['bottoms', 'チノパンツ', 'twill'],
+    ['bottoms', 'プリーツスカート', 'silky'],
+    ['outer', 'トレンチコート', 'twill'],
+    ['outer', 'チェスターコート', 'wool'],
+    ['outer', 'ダウンジャケット', 'down'],
+    ['outer', 'ライダースジャケット', 'leather'],
+    ['outer', 'デニムジャケット', 'denim'],
+    ['onepiece', 'ワンピース', 'silky'],
   ];
-  it.each(cases)("%s「%s」は %s", (category, subType, fabric) => {
+  it.each(cases)('%s「%s」は %s', (category, subType, fabric) => {
     expect(guessFabric({ category, subType })).toBe(fabric);
   });
 
-  it("名前から分からないときは分類で決め、本人が選んだ素材があればそれを使う", () => {
-    expect(guessFabric({ category: "tops", subType: "" })).toBe("jersey");
-    expect(guessFabric({ category: "bottoms", subType: "ロングスカート" })).toBe("silky");
-    expect(guessFabric({ category: "bottoms", subType: "" })).toBe("twill");
-    expect(fabricOf({ category: "tops", subType: "Tシャツ", material: "knit" })).toBe("knit");
+  it('名前から分からないときは分類で決め、本人が選んだ素材があればそれを使う', () => {
+    expect(guessFabric({ category: 'tops', subType: '' })).toBe('jersey');
+    expect(guessFabric({ category: 'bottoms', subType: 'ロングスカート' })).toBe('silky');
+    expect(guessFabric({ category: 'bottoms', subType: '' })).toBe('twill');
+    expect(fabricOf({ category: 'tops', subType: 'Tシャツ', material: 'knit' })).toBe('knit');
   });
 });
 
-describe("布の表面の模様", () => {
-  const kinds: Weave[] = ["jersey", "knit", "rib", "twill", "fineTwill", "plain", "felt", "crinkle", "pebble", "wale", "fleece", "smooth"];
-  it.each(kinds)("%s：つなぎ目なくくり返せる", (kind) => {
+describe('布の表面の模様', () => {
+  const kinds: Weave[] = [
+    'jersey',
+    'knit',
+    'rib',
+    'twill',
+    'fineTwill',
+    'plain',
+    'felt',
+    'crinkle',
+    'pebble',
+    'wale',
+    'fleece',
+    'smooth',
+  ];
+  it.each(kinds)('%s：つなぎ目なくくり返せる', (kind) => {
     const px = weavePixels(kind);
     const S = Math.round(Math.sqrt(px.length / 4));
     expect(S * S * 4).toBe(px.length);
@@ -65,18 +78,22 @@ describe("布の表面の模様", () => {
     for (let k = 0; k < S; k++) {
       seamX += Math.abs(at(S - 1, k) - at(0, k));
       seamY += Math.abs(at(k, S - 1) - at(k, 0));
-      inside += Math.abs(at(S / 2 - 1, k) - at(S / 2, k)) + Math.abs(at(k, S / 2 - 1) - at(k, S / 2));
+      inside +=
+        Math.abs(at(S / 2 - 1, k) - at(S / 2, k)) + Math.abs(at(k, S / 2 - 1) - at(k, S / 2));
     }
     const limit = Math.max(2 * S, inside * 1.5);
     expect(seamX).toBeLessThanOrEqual(limit);
     expect(seamY).toBeLessThanOrEqual(limit);
   });
 
-  it("デニムだけ白い横糸が見える", () => {
-    const b = (kind: Weave) => weavePixels(kind).filter((_, i) => i % 4 === 2).reduce((a, v) => a + v, 0);
-    expect(b("twill")).toBeGreaterThan(0);
-    expect(b("fineTwill")).toBe(0);
-    expect(b("jersey")).toBe(0);
+  it('デニムだけ白い横糸が見える', () => {
+    const b = (kind: Weave) =>
+      weavePixels(kind)
+        .filter((_, i) => i % 4 === 2)
+        .reduce((a, v) => a + v, 0);
+    expect(b('twill')).toBeGreaterThan(0);
+    expect(b('fineTwill')).toBe(0);
+    expect(b('jersey')).toBe(0);
   });
 });
 
@@ -99,11 +116,11 @@ function tube(n: number, m: number): ClothMesh {
       const b = j * n + ((i + 1) % n);
       tri.push(a, b + n, b, a, a + n, b + n);
     }
-  return { pos, nrm, attrs: [{ name: "uv", size: 2, data: uv }], groups: [tri, [], []] };
+  return { pos, nrm, attrs: [{ name: 'uv', size: 2, data: uv }], groups: [tri, [], []] };
 }
 
-describe("面を細かくする・すその厚み", () => {
-  it("細かくすると三角形が4倍になり、つながった頂点は同じ点を使う", () => {
+describe('面を細かくする・すその厚み', () => {
+  it('細かくすると三角形が4倍になり、つながった頂点は同じ点を使う', () => {
     const t = tube(12, 4);
     const s = subdivide(t);
     expect(s.groups[0].length).toBe(t.groups[0].length * 4);
@@ -113,7 +130,7 @@ describe("面を細かくする・すその厚み", () => {
     expect(finite(s.pos)).toBe(true);
   });
 
-  it("ふちの輪に、折り返しの面を足す。skip の輪には付けない", () => {
+  it('ふちの輪に、折り返しの面を足す。skip の輪には付けない', () => {
     const t = tube(12, 4);
     const both = hems(t, 0.003, () => false);
     const lowerOnly = hems(t, 0.003, (_x, y) => y > 0.55);
@@ -125,22 +142,22 @@ describe("面を細かくする・すその厚み", () => {
   });
 });
 
-describe("しわ・ひだ", () => {
+describe('しわ・ひだ', () => {
   const shapes: LookShape[] = [
-    { kind: "top", sleeve: "short", hem: "normal" },
-    { kind: "top", sleeve: "long", hem: "normal" },
-    { kind: "outer", length: "short", puffy: true, sleeve: "long" },
-    { kind: "outer", length: "long", puffy: false, sleeve: "long" },
-    { kind: "dress", sleeve: "long", length: "knee" },
-    { kind: "skirt", length: "knee" },
-    { kind: "pants", width: "slim", length: "full" },
-    { kind: "pants", width: "wide", length: "full" },
+    { kind: 'top', sleeve: 'short', hem: 'normal' },
+    { kind: 'top', sleeve: 'long', hem: 'normal' },
+    { kind: 'outer', length: 'short', puffy: true, sleeve: 'long' },
+    { kind: 'outer', length: 'long', puffy: false, sleeve: 'long' },
+    { kind: 'dress', sleeve: 'long', length: 'knee' },
+    { kind: 'skirt', length: 'knee' },
+    { kind: 'pants', width: 'slim', length: 'full' },
+    { kind: 'pants', width: 'wide', length: 'full' },
   ];
-  const fabrics = ["jersey", "knit", "denim", "wool", "down", "silky", "suiting"] as const;
+  const fabrics = ['jersey', 'knit', 'denim', 'wool', 'down', 'silky', 'suiting'] as const;
 
-  it("どの形・素材でも座標が壊れず、しわの値は 0〜1、服の大きさはほとんど変わらない", async () => {
+  it('どの形・素材でも座標が壊れず、しわの値は 0〜1、服の大きさはほとんど変わらない', async () => {
     const h = await load();
-    const profile = { heightCm: 170, weightKg: 62, fit: "mens" as const };
+    const profile = { heightCm: 170, weightKg: 62, fit: 'mens' as const };
     const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
     const box = (a: Float32Array) => {
       let w = 0;
@@ -153,15 +170,15 @@ describe("しわ・ひだ", () => {
         const soft = garmentPieces(h, fit, shape, { bodyU: [0.2, 0.8] }, undefined, {
           spec: FABRIC_SPECS[f],
           seed: 7,
-          pleats: shape.kind === "skirt",
+          pleats: shape.kind === 'skirt',
         });
         expect(soft.length, `${shape.kind} ${f}`).toBe(plain.length);
         soft.forEach((p, k) => {
           const g = p.geometry;
-          const pos = g.getAttribute("position").array as Float32Array;
+          const pos = g.getAttribute('position').array as Float32Array;
           expect(finite(pos), `${shape.kind} ${f}`).toBe(true);
-          expect(finite(g.getAttribute("normal").array)).toBe(true);
-          for (const name of ["crease", "ridge", "rib"]) {
+          expect(finite(g.getAttribute('normal').array)).toBe(true);
+          for (const name of ['crease', 'ridge', 'rib']) {
             const a = g.getAttribute(name)?.array as Float32Array | undefined;
             if (!a) continue; // えりのふち
             let lo = Infinity;
@@ -175,22 +192,24 @@ describe("しわ・ひだ", () => {
           }
           // 面の数は増え（細かくした）、横の広がりは、ひだやダウンのふくらみの分（身長の 2.5%）までしか変わらない
           const before = plain[k].geometry;
-          if (before.getIndex()!.count > 0 && g.getAttribute("crease")) {
+          if (before.getIndex()!.count > 0 && g.getAttribute('crease')) {
             expect(g.getIndex()!.count).toBeGreaterThan(before.getIndex()!.count);
-            const pb = before.getAttribute("position").array as Float32Array;
+            const pb = before.getAttribute('position').array as Float32Array;
             expect(Math.abs(box(pos) - box(pb)), `${shape.kind} ${f}`).toBeLessThan(0.025);
           }
         });
       }
   }, 120000);
 
-  it("同じ服はいつも同じしわになり、服が違えばしわも違う", async () => {
+  it('同じ服はいつも同じしわになり、服が違えばしわも違う', async () => {
     const h = await load();
     const fit = fitHuman(h, defaultScan({}), {}, { warp: false });
-    const shape: LookShape = { kind: "top", sleeve: "long", hem: "normal" };
+    const shape: LookShape = { kind: 'top', sleeve: 'long', hem: 'normal' };
     const make = (seed: number) =>
-      garmentPieces(h, fit, shape, {}, undefined, { spec: FABRIC_SPECS.knit, seed })[0].geometry.getAttribute("position")
-        .array as Float32Array;
+      garmentPieces(h, fit, shape, {}, undefined, {
+        spec: FABRIC_SPECS.knit,
+        seed,
+      })[0].geometry.getAttribute('position').array as Float32Array;
     const a = make(1);
     const b = make(1);
     const c = make(2);
@@ -199,14 +218,20 @@ describe("しわ・ひだ", () => {
   }, 60000);
 });
 
-it("drape は面を細かくして、しわの値の属性を足す", async () => {
+it('drape は面を細かくして、しわの値の属性を足す', async () => {
   const h = await load();
   const fit = fitHuman(h, defaultScan({}), {}, { warp: false });
   const t = tube(16, 6);
-  t.attrs.push({ name: "armW", size: 1, data: new Array(t.pos.length / 3).fill(0) });
-  t.attrs.push({ name: "legW", size: 1, data: new Array(t.pos.length / 3).fill(0) });
-  const out = drape(t, { spec: FABRIC_SPECS.jersey, marks: fit.marks, seed: 3, kind: "upper", hemY: 0.5 });
-  for (const name of ["crease", "ridge", "rib"]) {
+  t.attrs.push({ name: 'armW', size: 1, data: new Array(t.pos.length / 3).fill(0) });
+  t.attrs.push({ name: 'legW', size: 1, data: new Array(t.pos.length / 3).fill(0) });
+  const out = drape(t, {
+    spec: FABRIC_SPECS.jersey,
+    marks: fit.marks,
+    seed: 3,
+    kind: 'upper',
+    hemY: 0.5,
+  });
+  for (const name of ['crease', 'ridge', 'rib']) {
     const a = out.attrs.find((x) => x.name === name);
     expect(a?.data.length).toBe(out.pos.length / 3);
   }

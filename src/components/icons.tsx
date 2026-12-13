@@ -11,9 +11,9 @@ import {
   Wind,
   Wine,
   type LucideIcon,
-} from "lucide-react";
-import type { Purpose } from "../domain/types";
-import type { Feel } from "../storage/conditions";
+} from 'lucide-react';
+import type { Purpose } from '../domain/types';
+import type { Feel } from '../storage/conditions';
 
 export const FEEL_ICONS: Record<Feel, LucideIcon> = {
   cold: Snowflake,
@@ -32,7 +32,7 @@ export const PURPOSE_ICONS: Record<Purpose, LucideIcon> = {
 };
 
 /** ボタンや選択肢の中で使うときの大きさ */
-export const ICON = { size: 18, strokeWidth: 2, "aria-hidden": true } as const;
+export const ICON = { size: 18, strokeWidth: 2, 'aria-hidden': true } as const;
 
 /** 表から選んだアイコンを、ボタンの中の大きさで出す */
 export function Icon({ of: C }: { of: LucideIcon }) {

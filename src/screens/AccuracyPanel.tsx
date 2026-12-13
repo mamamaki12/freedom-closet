@@ -1,8 +1,8 @@
 // 検証用：自動判定がどれくらい合っていたかを見る
-import { Download, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { errorMessage } from "../components/common";
-import { BtnText, ICON } from "../components/icons";
+import { Download, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { errorMessage } from '../components/common';
+import { BtnText, ICON } from '../components/icons';
 import {
   clearRecords,
   listRecords,
@@ -10,7 +10,7 @@ import {
   toCsv,
   type AccuracySummary,
   type AnalysisRecord,
-} from "../storage/analysisLog";
+} from '../storage/analysisLog';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -28,8 +28,8 @@ export function AccuracyPanel() {
   function download() {
     if (!records) return;
     // Excelで文字化けしないよう先頭にBOMを付ける
-    const url = URL.createObjectURL(new Blob(["﻿", toCsv(records)], { type: "text/csv" }));
-    const a = document.createElement("a");
+    const url = URL.createObjectURL(new Blob(['﻿', toCsv(records)], { type: 'text/csv' }));
+    const a = document.createElement('a');
     a.href = url;
     a.download = `freedom-closet-判定記録-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
@@ -45,8 +45,13 @@ export function AccuracyPanel() {
       {error && <p className="error">{error}</p>}
       {records && records.length === 0 && <p className="hint">まだ記録がありません。</p>}
       {records && records.length > 0 && <SummaryTable records={records} />}
-      <div className="actions" style={{ justifyContent: "flex-start" }}>
-        <button className="btn" onClick={download} disabled={!records?.length} title="CSVで書き出す">
+      <div className="actions" style={{ justifyContent: 'flex-start' }}>
+        <button
+          className="btn"
+          onClick={download}
+          disabled={!records?.length}
+          title="CSVで書き出す"
+        >
           <Download {...ICON} />
           <BtnText text="CSVで書き出す" short="CSV" />
         </button>
@@ -62,7 +67,7 @@ export function AccuracyPanel() {
         >
           <Trash2 {...ICON} />
           {/* 取り消せない操作なので、確認の文はそのまま出す */}
-          {confirmClear ? "もう一度押すと消去" : <BtnText text="記録を消す" short="消す" />}
+          {confirmClear ? 'もう一度押すと消去' : <BtnText text="記録を消す" short="消す" />}
         </button>
       </div>
     </fieldset>
@@ -73,11 +78,11 @@ export function AccuracyPanel() {
 function SummaryTable({ records }: { records: AnalysisRecord[] }) {
   const sums = summarize(records);
   const rows: [string, (s: AccuracySummary) => string][] = [
-    ["件数", (s) => `${s.total}${s.failed > 0 ? `（失敗${s.failed}）` : ""}`],
-    ["種類", (s) => pct(s.categoryRate)],
-    ["名前", (s) => pct(s.subTypeRate)],
-    ["色", (s) => pct(s.colorRate)],
-    ["時間（中央値）", (s) => `${(s.medianMs / 1000).toFixed(1)}秒`],
+    ['件数', (s) => `${s.total}${s.failed > 0 ? `（失敗${s.failed}）` : ''}`],
+    ['種類', (s) => pct(s.categoryRate)],
+    ['名前', (s) => pct(s.subTypeRate)],
+    ['色', (s) => pct(s.colorRate)],
+    ['時間（中央値）', (s) => `${(s.medianMs / 1000).toFixed(1)}秒`],
   ];
   return (
     <div className="table-wrap">
@@ -86,7 +91,7 @@ function SummaryTable({ records }: { records: AnalysisRecord[] }) {
           <tr>
             <th>AI</th>
             {sums.map((s) => (
-              <th key={s.provider}>{s.provider === "local" ? "端末内" : "Claude"}</th>
+              <th key={s.provider}>{s.provider === 'local' ? '端末内' : 'Claude'}</th>
             ))}
           </tr>
         </thead>

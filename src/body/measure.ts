@@ -1,8 +1,8 @@
 // 体の写真の「骨格の点（ランドマーク）」と「人の形の切り抜き（マスク）」から体型を測る。
 // 写真には触らず、数字だけを返す。端末の外には何も送らない。
-import { bodyShape } from "../domain/look";
-import type { Profile } from "../domain/profile";
-import type { BodyScan, LegSlice, ScanMarks, TorsoSlice } from "./types";
+import { bodyShape } from '../domain/look';
+import type { Profile } from '../domain/profile';
+import type { BodyScan, LegSlice, ScanMarks, TorsoSlice } from './types';
 
 /** 0〜1 の位置（画像の幅・高さに対する割合） */
 export interface Landmark {
@@ -52,7 +52,9 @@ const LEG_LEVELS = 8;
  * 横の写真がないときの、胴の厚み ÷ 幅（上の段から10段）。BodyM（1803人）で横の写真から測った比の中央値。
  * 胸のあたりがいちばん厚く、下（股の近く）にいくほど薄い
  */
-export const TORSO_DEPTH_RATIO = [0.699, 0.784, 0.804, 0.816, 0.804, 0.748, 0.745, 0.745, 0.724, 0.693];
+export const TORSO_DEPTH_RATIO = [
+  0.699, 0.784, 0.804, 0.816, 0.804, 0.748, 0.745, 0.745, 0.724, 0.693,
+];
 
 /**
  * 股下（股から床まで、身長を1とした割合）の見積もり。写真の股の高さは撮り方（カメラの高さや向き）で
@@ -117,7 +119,7 @@ class Img {
   widthBand(y: number, x: number | ((y: number) => number), band: number) {
     const ws: number[] = [];
     for (let yy = Math.round(y) - band; yy <= Math.round(y) + band; yy++) {
-      const w = this.width(yy, typeof x === "number" ? x : x(yy));
+      const w = this.width(yy, typeof x === 'number' ? x : x(yy));
       if (w > 0) ws.push(w);
     }
     return median(ws);
@@ -145,7 +147,10 @@ class Img {
       const a = this.p(i);
       let yy = Math.round(a.y);
       while (yy < this.h - 1 && this.run(yy + 1, a.x, this.w * 0.03)) yy++;
-      y = Math.max(y, Math.min(yy, a.y + (a.y - this.p(i === P.lAnkle ? P.lKnee : P.rKnee).y) * 0.35));
+      y = Math.max(
+        y,
+        Math.min(yy, a.y + (a.y - this.p(i === P.lAnkle ? P.lKnee : P.rKnee).y) * 0.35),
+      );
     }
     return y;
   }
@@ -158,11 +163,15 @@ function median(v: number[]) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+  x: (a.x + b.x) / 2,
+  y: (a.y + b.y) / 2,
+});
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  Math.hypot(a.x - b.x, a.y - b.y);
 
 /** 正面の写真から測ったもの（身長を1とした割合） */
-export type FrontMeasure = Omit<BodyScan, "version" | "at" | "views" | "marks"> & {
+export type FrontMeasure = Omit<BodyScan, 'version' | 'at' | 'views' | 'marks'> & {
   /** 腕が体についていて、胴の幅が正しく測れなかった */
   armsTouching: boolean;
   marks: ScanMarks;
@@ -173,11 +182,23 @@ export type FrontMeasure = Omit<BodyScan, "version" | "at" | "views" | "marks"> 
   ref: { shoulderY: number; hipY: number; kneeY: number; ankleY: number; chestA: number };
 };
 
-const REQUIRED = [P.nose, P.lShoulder, P.rShoulder, P.lHip, P.rHip, P.lKnee, P.rKnee, P.lAnkle, P.rAnkle];
+const REQUIRED = [
+  P.nose,
+  P.lShoulder,
+  P.rShoulder,
+  P.lHip,
+  P.rHip,
+  P.lKnee,
+  P.rKnee,
+  P.lAnkle,
+  P.rAnkle,
+];
 
 function checkVisible(lm: Landmark[], idx: number[]) {
   if (lm.length < 33 || idx.some((i) => (lm[i].visibility ?? 1) < 0.5)) {
-    throw new ScanError("頭から足先までが写った写真にしてください（体の一部が隠れているか、写っていないようです）");
+    throw new ScanError(
+      '頭から足先までが写った写真にしてください（体の一部が隠れているか、写っていないようです）',
+    );
   }
 }
 
@@ -199,7 +220,9 @@ function checkStanding(im: Img) {
   const armsDown = [P.lWrist, P.rWrist].every((w) => im.p(w).y > sh.y - L * 0.05);
   const feetClose = Math.abs(la.x - ra.x) < L * 0.5;
   if (tilt > (20 * Math.PI) / 180 || !legsDown || !armsDown || !feetClose) {
-    throw new ScanError("まっすぐ立って、腕を下ろした写真にしてください（ジャンプや大きなポーズ、座った姿勢は読み取れません）");
+    throw new ScanError(
+      'まっすぐ立って、腕を下ろした写真にしてください（ジャンプや大きなポーズ、座った姿勢は読み取れません）',
+    );
   }
 }
 
@@ -230,7 +253,10 @@ export function measureFront(mask: Mask, lm: Landmark[]): FrontMeasure {
   const top = im.top(nose.x, nose.y);
   const bottom = im.bottom();
   const H = bottom - top;
-  if (H < im.photoH * 0.3) throw new ScanError("体が小さく写っています。頭から足先までが画面いっぱいになるように撮ってください");
+  if (H < im.photoH * 0.3)
+    throw new ScanError(
+      '体が小さく写っています。頭から足先までが画面いっぱいになるように撮ってください',
+    );
   const ny = (y: number) => (y - top) / H;
   const nw = (w: number) => w / H;
   const cx = (y: number) => lerp(sh.x, hip.x, clamp((y - sh.y) / (hip.y - sh.y), 0, 1.3));
@@ -270,7 +296,9 @@ export function measureFront(mask: Mask, lm: Landmark[]): FrontMeasure {
   const armX = (s: number, e: number, w: number) => (y: number) => {
     const [ps, pe, pw] = [im.p(s), im.p(e), im.p(w)];
     if (y <= ps.y || y > pw.y) return undefined;
-    return y <= pe.y ? lerp(ps.x, pe.x, (y - ps.y) / (pe.y - ps.y)) : lerp(pe.x, pw.x, (y - pe.y) / (pw.y - pe.y));
+    return y <= pe.y
+      ? lerp(ps.x, pe.x, (y - ps.y) / (pe.y - ps.y))
+      : lerp(pe.x, pw.x, (y - pe.y) / (pw.y - pe.y));
   };
   const arms = [armX(P.lShoulder, P.lElbow, P.lWrist), armX(P.rShoulder, P.rElbow, P.rWrist)];
   // わきの下：肩から下へ、胴と腕のあいだにすき間が出る高さと、そこでの胴の端。
@@ -279,7 +307,8 @@ export function measureFront(mask: Mask, lm: Landmark[]): FrontMeasure {
     for (let y = Math.round(sh.y) + 1; y < hip.y; y++) {
       const x = arm(y);
       const r = im.run(y, cx(y));
-      if (x !== undefined && r && (x < r[0] || x > r[1])) return { y, edge: x < r[0] ? r[0] : r[1] };
+      if (x !== undefined && r && (x < r[0] || x > r[1]))
+        return { y, edge: x < r[0] ? r[0] : r[1] };
     }
     return undefined;
   });
@@ -309,12 +338,18 @@ export function measureFront(mask: Mask, lm: Landmark[]): FrontMeasure {
   // 胸：わきの下の、左右の胴の端どうしの幅。見つからなければ肩と腰の点のあいだの6割の高さの幅
   const [lp, rp] = armpits;
   const chestA = lp && rp ? ((lp.y + rp.y) / 2 - sh.y) / (hip.y - sh.y) : 0.6;
-  const chestW = lp && rp && Math.abs(rp.edge - lp.edge) > 0 ? Math.abs(rp.edge - lp.edge) : im.widthBand(at(0.6), cx, band);
+  const chestW =
+    lp && rp && Math.abs(rp.edge - lp.edge) > 0
+      ? Math.abs(rp.edge - lp.edge)
+      : im.widthBand(at(0.6), cx, band);
   // わきの下より上は肩の幅まで測ってしまうので、胸の幅にそろえる
   const chestSlice = torso.find((_, i) => !aboveArmpit[i]);
-  torso.forEach((t, i) => aboveArmpit[i] && (t.width = lp && rp ? nw(chestW) : (chestSlice?.width ?? t.width)));
+  torso.forEach(
+    (t, i) => aboveArmpit[i] && (t.width = lp && rp ? nw(chestW) : (chestSlice?.width ?? t.width)),
+  );
   // 急に細くなるところは、股や腕のすき間を拾ったものなので、ひとつ上の幅を使う
-  for (let i = 1; i < torso.length; i++) if (torso[i].width < torso[i - 1].width * 0.75) torso[i].width = torso[i - 1].width;
+  for (let i = 1; i < torso.length; i++)
+    if (torso[i].width < torso[i - 1].width * 0.75) torso[i].width = torso[i - 1].width;
 
   // 脚：左右それぞれの中心線に沿って測る。くっついていたら真ん中で分ける
   const center = (h: typeof lh, k: typeof lk, a: typeof la) => (y: number) =>
@@ -338,7 +373,12 @@ export function measureFront(mask: Mask, lm: Landmark[]): FrontMeasure {
     const ok = widths.filter((w) => w > 0);
     return ok.length ? ok.reduce((a, b) => a + b) / ok.length : 0;
   };
-  const legBand = (y: number) => median([...Array(band * 2 + 1)].map((_, j) => legWidth(Math.round(y) - band + j)).filter((w) => w > 0));
+  const legBand = (y: number) =>
+    median(
+      [...Array(band * 2 + 1)]
+        .map((_, j) => legWidth(Math.round(y) - band + j))
+        .filter((w) => w > 0),
+    );
   const legs: LegSlice[] = [];
   for (let i = 0; i < LEG_LEVELS; i++) {
     const t = i / (LEG_LEVELS - 1);
@@ -347,7 +387,12 @@ export function measureFront(mask: Mask, lm: Landmark[]): FrontMeasure {
   }
 
   // 腕
-  const armLen = (dist(ls, im.p(P.lElbow)) + dist(im.p(P.lElbow), im.p(P.lWrist)) + dist(rs, im.p(P.rElbow)) + dist(im.p(P.rElbow), im.p(P.rWrist))) / 2;
+  const armLen =
+    (dist(ls, im.p(P.lElbow)) +
+      dist(im.p(P.lElbow), im.p(P.lWrist)) +
+      dist(rs, im.p(P.rElbow)) +
+      dist(im.p(P.rElbow), im.p(P.rWrist))) /
+    2;
   // 腕の太さは、腕の向きに直角に測る（Tの字でも下ろしていても測れる）。
   // 上腕は肩からひじの7割のところで測る（4割だと腕を下ろした人の8割以上で胴まで測ってしまった。BodyM）
   const armWidth = (from: number, to: number, at: number, fallback: number): number | undefined => {
@@ -369,7 +414,10 @@ export function measureFront(mask: Mask, lm: Landmark[]): FrontMeasure {
 
   return {
     head: { width: nw(headW), height: nw(headH), depth: nw(headW) * 1.15 },
-    neck: { y: ny(lerp(chin, sh.y, 0.5)), width: nw(im.width(lerp(chin, sh.y, 0.55), lerp(nose.x, sh.x, 0.5)) || headW * 0.6) },
+    neck: {
+      y: ny(lerp(chin, sh.y, 0.5)),
+      width: nw(im.width(lerp(chin, sh.y, 0.55), lerp(nose.x, sh.x, 0.5)) || headW * 0.6),
+    },
     shoulder: { y: ny(sh.y), width: nw(shoulderW) },
     torso,
     crotchY: ny(crotch),
@@ -380,7 +428,10 @@ export function measureFront(mask: Mask, lm: Landmark[]): FrontMeasure {
     armsTouching,
     marks: {
       chest: { y: ny(at(chestA)), width: nw(chestW) },
-      waist: { y: ny(at(MARK_LEVELS.waist)), width: nw(im.widthBand(at(MARK_LEVELS.waist), cx, band)) },
+      waist: {
+        y: ny(at(MARK_LEVELS.waist)),
+        width: nw(im.widthBand(at(MARK_LEVELS.waist), cx, band)),
+      },
       hip: { y: ny(at(MARK_LEVELS.hip)), width: nw(im.widthBand(at(MARK_LEVELS.hip), cx, band)) },
       thigh: nw(legBand(lerp(hip.y, kneeY, LEG_MARK_LEVELS.thigh))),
       calf: nw(legBand(lerp(kneeY, ankleY, LEG_MARK_LEVELS.calf))),
@@ -403,7 +454,8 @@ export interface SideMeasure {
 /** 横の写真から、胴と脚の厚みを測る */
 export function measureSide(mask: Mask, lm: Landmark[], front: FrontMeasure): SideMeasure {
   // 横向きだと片側の点は隠れるので、見えているほうを使う
-  const pick = (a: number, b: number) => ((lm[a]?.visibility ?? 1) >= (lm[b]?.visibility ?? 1) ? a : b);
+  const pick = (a: number, b: number) =>
+    (lm[a]?.visibility ?? 1) >= (lm[b]?.visibility ?? 1) ? a : b;
   const s = pick(P.lShoulder, P.rShoulder);
   const h = pick(P.lHip, P.rHip);
   const k = pick(P.lKnee, P.rKnee);
@@ -413,7 +465,10 @@ export function measureSide(mask: Mask, lm: Landmark[], front: FrontMeasure): Si
   const nose = im.p(P.nose);
   const top = im.top(nose.x, nose.y);
   const H = im.bottom() - top;
-  if (H < im.photoH * 0.3) throw new ScanError("体が小さく写っています。頭から足先までが画面いっぱいになるように撮ってください");
+  if (H < im.photoH * 0.3)
+    throw new ScanError(
+      '体が小さく写っています。頭から足先までが画面いっぱいになるように撮ってください',
+    );
   const band = Math.max(1, Math.round(H * 0.004));
   const sp = im.p(s);
   const hp = im.p(h);
@@ -438,7 +493,10 @@ export function measureSide(mask: Mask, lm: Landmark[], front: FrontMeasure): Si
   };
   const depthAt = (y: number) => im.widthBand(fy(y), cx, band) / H;
   const torso = front.torso.map((sl) => depthAt(sl.y));
-  const legX = (y: number) => (y < kp.y ? lerp(hp.x, kp.x, (y - hp.y) / (kp.y - hp.y)) : lerp(kp.x, ap.x, (y - kp.y) / (ap.y - kp.y)));
+  const legX = (y: number) =>
+    y < kp.y
+      ? lerp(hp.x, kp.x, (y - hp.y) / (kp.y - hp.y))
+      : lerp(kp.x, ap.x, (y - kp.y) / (ap.y - kp.y));
   const legs = front.legs.map((l) => {
     const y = fy(lerp(front.crotchY, front.ankleY, l.t));
     return im.widthBand(y, legX, band) / H;
@@ -467,7 +525,11 @@ export function buildScan(front: FrontMeasure, side?: SideMeasure, at = Date.now
     const guess = sl.width * TORSO_DEPTH_RATIO[i];
     const d = side?.torso[i];
     // 横の写真で腕が重なると厚く出るので、ありえない値は見積もりに戻す
-    return { ...sl, y: moveY(sl.y), depth: d && d > sl.width * 0.45 && d < sl.width * 1.3 ? d : guess };
+    return {
+      ...sl,
+      y: moveY(sl.y),
+      depth: d && d > sl.width * 0.45 && d < sl.width * 1.3 ? d : guess,
+    };
   });
   const legs = front.legs.map((l, i) => {
     const d = side?.legs[i];
@@ -475,14 +537,17 @@ export function buildScan(front: FrontMeasure, side?: SideMeasure, at = Date.now
     // 左右の脚が前後にずれていると厚く出るので、幅の1.15倍まで（脚の厚みは幅とだいたい同じ。実測の太もも回りと比べて決めた）
     return { ...l, depth: d && d > l.width * 0.6 ? Math.min(d, l.width * 1.15) : l.width * 1.05 };
   });
-  const headDepth = side?.head && side.head > front.head.width * 0.8 && side.head < front.head.width * 1.6 ? side.head : front.head.depth;
+  const headDepth =
+    side?.head && side.head > front.head.width * 0.8 && side.head < front.head.width * 1.6
+      ? side.head
+      : front.head.depth;
   // 横の厚みも、ありえない値（腕の重なりなど）は使わない
   const depth = (w: number, d?: number) => (d && d > w * 0.45 && d < w * 1.3 ? d : undefined);
   const m = front.marks;
   return sane({
     version: 1,
     at,
-    views: side ? ["front", "side"] : ["front"],
+    views: side ? ['front', 'side'] : ['front'],
     head: { ...front.head, depth: headDepth },
     neck: front.neck,
     shoulder: front.shoulder,
@@ -506,7 +571,11 @@ export function buildScan(front: FrontMeasure, side?: SideMeasure, at = Date.now
  * 範囲は身長を1とした割合。
  */
 export function sane(s: BodyScan): BodyScan {
-  const head = { width: clamp(s.head.width, 0.07, 0.13), height: clamp(s.head.height, 0.11, 0.17), depth: clamp(s.head.depth, 0.08, 0.15) };
+  const head = {
+    width: clamp(s.head.width, 0.07, 0.13),
+    height: clamp(s.head.height, 0.11, 0.17),
+    depth: clamp(s.head.depth, 0.08, 0.15),
+  };
   const tw = (v: number) => clamp(v, 0.1, 0.36);
   const td = (v?: number) => (v === undefined ? undefined : clamp(v, 0.07, 0.3));
   const lw = (v: number) => clamp(v, 0.03, 0.17);
@@ -514,14 +583,21 @@ export function sane(s: BodyScan): BodyScan {
     ...s,
     head,
     // 首は、腕や髪とつながって太く測れることがある
-    neck: { y: clamp(s.neck.y, head.height * 0.9, 0.2), width: clamp(s.neck.width, head.width * 0.45, head.width * 0.8) },
+    neck: {
+      y: clamp(s.neck.y, head.height * 0.9, 0.2),
+      width: clamp(s.neck.width, head.width * 0.45, head.width * 0.8),
+    },
     shoulder: { y: clamp(s.shoulder.y, 0.15, 0.24), width: clamp(s.shoulder.width, 0.17, 0.34) },
     torso: s.torso.map((t) => ({ y: t.y, width: tw(t.width), depth: td(t.depth)! })),
     crotchY: clamp(s.crotchY, 0.42, 0.6),
     ankleY: clamp(s.ankleY, 0.9, 0.98),
     legGap: clamp(s.legGap, 0.05, 0.16),
     legs: s.legs.map((l) => ({ t: l.t, width: lw(l.width), depth: clamp(l.depth, 0.03, 0.18) })),
-    arm: { length: clamp(s.arm.length, 0.25, 0.4), upper: clamp(s.arm.upper, 0.03, 0.09), wrist: clamp(s.arm.wrist, 0.02, 0.05) },
+    arm: {
+      length: clamp(s.arm.length, 0.25, 0.4),
+      upper: clamp(s.arm.upper, 0.03, 0.09),
+      wrist: clamp(s.arm.wrist, 0.02, 0.05),
+    },
     marks: s.marks && {
       chest: { y: s.marks.chest.y, width: tw(s.marks.chest.width), depth: td(s.marks.chest.depth) },
       waist: { y: s.marks.waist.y, width: tw(s.marks.waist.width), depth: td(s.marks.waist.depth) },
@@ -570,7 +646,11 @@ export function defaultScan(profile: Profile): BodyScan {
     crotchY: 0.54,
     ankleY: 0.955,
     legGap: (curvy ? 0.11 : 0.105) * hipW,
-    legs: legBase.map((width, i) => ({ t: i / (legBase.length - 1), width: width * hipW, depth: width * hipW * 1.05 * thick })),
+    legs: legBase.map((width, i) => ({
+      t: i / (legBase.length - 1),
+      width: width * hipW,
+      depth: width * hipW * 1.05 * thick,
+    })),
     arm: { length: 0.33, upper: 0.05 * w, wrist: 0.032 * Math.sqrt(w) },
   };
 }
@@ -588,12 +668,26 @@ export function fitClothes(scan: BodyScan, profile: Profile): { scan: BodyScan; 
   if (!bodyShape(profile).known) return { scan, loose: false };
   const expect = defaultScan(profile);
   const cap = (v: number, e: number) => Math.min(v, e * CLOTHES_TOLERANCE);
-  const torso = scan.torso.map((t, i) => ({ ...t, width: cap(t.width, expect.torso[i].width), depth: cap(t.depth, expect.torso[i].depth) }));
-  const legs = scan.legs.map((l, i) => ({ ...l, width: cap(l.width, expect.legs[i].width), depth: cap(l.depth, expect.legs[i].depth) }));
-  const ratios = [...scan.torso.map((t, i) => t.width / expect.torso[i].width), ...scan.legs.map((l, i) => l.width / expect.legs[i].width)];
+  const torso = scan.torso.map((t, i) => ({
+    ...t,
+    width: cap(t.width, expect.torso[i].width),
+    depth: cap(t.depth, expect.torso[i].depth),
+  }));
+  const legs = scan.legs.map((l, i) => ({
+    ...l,
+    width: cap(l.width, expect.legs[i].width),
+    depth: cap(l.depth, expect.legs[i].depth),
+  }));
+  const ratios = [
+    ...scan.torso.map((t, i) => t.width / expect.torso[i].width),
+    ...scan.legs.map((l, i) => l.width / expect.legs[i].width),
+  ];
   // 半分以上の段が想定よりずっと太ければ、ゆったりした服と判断する
   const loose = ratios.filter((r) => r > CLOTHES_TOLERANCE).length >= ratios.length / 2;
   // ゆったりした服だと、写真で測った胸囲などの目安も服の分だけ大きく出るので、目安は出さない
   // （BodyM の下着のシルエットでは、2,495人中3人しか「ゆったり」にならなかった）
-  return { scan: loose ? { ...scan, torso, legs, marks: undefined, loose } : { ...scan, torso, legs }, loose };
+  return {
+    scan: loose ? { ...scan, torso, legs, marks: undefined, loose } : { ...scan, torso, legs },
+    loose,
+  };
 }

@@ -6,8 +6,8 @@
 //   - ダウン：横の筋のあいだがふくらむ
 //   - ニット・スウェット：すそと袖口のリブ（少しすぼまり、その上がふくらむ）
 // しわの数・幅・深さ・山のとがり方は素材（fabric.ts）の硬さと深さで変える。形は服ごとの乱数で毎回同じになる。
-import type { FabricSpec } from "./fabric";
-import type { Marks, V3 } from "./human";
+import type { FabricSpec } from './fabric';
+import type { Marks, V3 } from './human';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -24,7 +24,7 @@ export interface ClothAttr {
   name: string;
   size: number;
   data: number[];
-  mode?: "lerp" | "first";
+  mode?: 'lerp' | 'first';
 }
 
 /** 切り出した服の面（材質グループごとの三角形） */
@@ -62,7 +62,10 @@ export function subdivide(m: ClothMesh): ClothMesh {
     }
     let l = 0;
     for (let k = 0; k < 3; k++) {
-      pos.push((m.pos[lo * 3 + k] + m.pos[hi * 3 + k]) / 2 - (wa * m.nrm[lo * 3 + k] + wb * m.nrm[hi * 3 + k]) / 8);
+      pos.push(
+        (m.pos[lo * 3 + k] + m.pos[hi * 3 + k]) / 2 -
+          (wa * m.nrm[lo * 3 + k] + wb * m.nrm[hi * 3 + k]) / 8,
+      );
       const q = m.nrm[lo * 3 + k] + m.nrm[hi * 3 + k];
       nrm.push(q);
       l += q * q;
@@ -72,7 +75,11 @@ export function subdivide(m: ClothMesh): ClothMesh {
     for (const at of attrs) {
       const s = at.size;
       for (let k = 0; k < s; k++)
-        at.data.push(at.mode === "first" ? at.data[a * s + k] : (at.data[lo * s + k] + at.data[hi * s + k]) / 2);
+        at.data.push(
+          at.mode === 'first'
+            ? at.data[a * s + k]
+            : (at.data[lo * s + k] + at.data[hi * s + k]) / 2,
+        );
     }
     return v;
   };
@@ -112,8 +119,14 @@ function weldIds(pos: ArrayLike<number>): { id: Int32Array; count: number } {
 }
 
 /** 面の向きから法線を作り直す（同じ位置の頂点は同じ法線） */
-export function weldedNormals(pos: ArrayLike<number>, groups: number[][], count = pos.length / 3): Float32Array {
-  const { id, count: W } = weldIds(count * 3 === pos.length ? pos : Array.prototype.slice.call(pos, 0, count * 3));
+export function weldedNormals(
+  pos: ArrayLike<number>,
+  groups: number[][],
+  count = pos.length / 3,
+): Float32Array {
+  const { id, count: W } = weldIds(
+    count * 3 === pos.length ? pos : Array.prototype.slice.call(pos, 0, count * 3),
+  );
   const acc = new Float64Array(W * 3);
   for (const tri of groups)
     for (let f = 0; f < tri.length; f += 3) {
@@ -169,14 +182,14 @@ export interface DrapeOpts {
   marks: Marks;
   seed: number;
   /** 上半身の服（トップス・アウター・ワンピースの上）、スカート（とコート・ワンピースの下）、パンツ */
-  kind: "upper" | "skirt" | "pants";
+  kind: 'upper' | 'skirt' | 'pants';
   /** すその高さ */
   hemY: number;
   /** 袖の長さ（armK の上限。0.04 袖なし・0.3 半袖・0.96 長袖） */
   sleeve?: number;
   /** パンツの長さ（股 0〜足首 1） */
   legTo?: number;
-  width?: "slim" | "regular" | "wide";
+  width?: 'slim' | 'regular' | 'wide';
   /** 下へ広がる具合（スカート） */
   flare?: number;
   /** ゆとりの大きい服（アウター）。ひだを大きく */
@@ -279,7 +292,10 @@ function armCoord(m: Marks, p: V3): { k: number; s: number; ang: number } {
     sy = -sy;
     sz = -sz;
   }
-  const ang = Math.atan2(off[0] * sx + off[1] * sy + off[2] * sz, off[0] * fx + off[1] * fy + off[2] * fz);
+  const ang = Math.atan2(
+    off[0] * sx + off[1] * sy + off[2] * sz,
+    off[0] * fx + off[1] * fy + off[2] * fz,
+  );
   return { k, s: k * (ax.l1 + ax.l2), ang };
 }
 
@@ -313,7 +329,7 @@ function foldField(o: DrapeOpts): {
 
   // ---- 胴（上半身の服）：たてに垂れるひだ ----
   const torso: Hang[] = [];
-  if (o.kind === "upper") {
+  if (o.kind === 'upper') {
     // 本数は少なめで、幅の広いゆるやかなひだ（細いひだが並ぶと、カーテンや段ボールのように硬く見える）
     const n = Math.round(lerp(9, 6, stiff));
     for (let i = 0; i < n; i++) {
@@ -321,7 +337,11 @@ function foldField(o: DrapeOpts): {
       // 横（脇）は脇の下から、前は胸の下から、後ろは肩甲骨の下から
       const sideness = Math.abs(Math.sin(a));
       const front = Math.cos(a) > 0;
-      const y0 = lerp(front ? m.chestY - R(0.02, 0.09) : m.chestY - R(0, 0.07), m.chestY + 0.01, sideness * sideness);
+      const y0 = lerp(
+        front ? m.chestY - R(0.02, 0.09) : m.chestY - R(0, 0.07),
+        m.chestY + 0.01,
+        sideness * sideness,
+      );
       torso.push({
         a,
         y0,
@@ -338,7 +358,7 @@ function foldField(o: DrapeOpts): {
   const sleeveRings: Ring[] = [];
   const sleeveHang: Hang[] = [];
   const sleeve = o.sleeve ?? 0;
-  if (o.kind === "upper" && sleeve > 0.6) {
+  if (o.kind === 'upper' && sleeve > 0.6) {
     // 手首の上にたまる輪のしわ
     const end = sleeve * armLen;
     const lam = lerp(0.013, 0.022, stiff);
@@ -366,7 +386,7 @@ function foldField(o: DrapeOpts): {
         at: Math.PI / 2 + R(-0.5, 0.5),
         cover: R(2, 4),
       });
-  } else if (o.kind === "upper" && sleeve > 0.12) {
+  } else if (o.kind === 'upper' && sleeve > 0.12) {
     // 半袖：袖口へ垂れるひだ（腕の長さの向きに）
     for (let i = 0; i < 4; i++)
       sleeveHang.push({
@@ -384,10 +404,10 @@ function foldField(o: DrapeOpts): {
   const legRings: Ring[] = [];
   const legHang: Hang[] = [];
   let legLen = 0;
-  if (o.kind === "pants") {
+  if (o.kind === 'pants') {
     const to = o.legTo ?? 1;
     legLen = m.crotchY - m.ankleY;
-    const wide = o.width === "wide" ? 1 : o.width === "regular" ? 0.5 : 0;
+    const wide = o.width === 'wide' ? 1 : o.width === 'regular' ? 0.5 : 0;
     if (to > 0.9) {
       // すそにたまるしわ（クッション）。細いパンツほど多く、前に出る
       const end = to * legLen;
@@ -434,7 +454,7 @@ function foldField(o: DrapeOpts): {
 
   // ---- スカート（コート・ワンピースの下）：下へ広がるひだ ----
   const flutes: Hang[] = [];
-  if (o.kind === "skirt" && !o.pleats) {
+  if (o.kind === 'skirt' && !o.pleats) {
     const flare = o.flare ?? 0.05;
     const n = Math.round(lerp(14, 8, stiff) * lerp(0.8, 1.15, clamp(flare / 0.08, 0, 1)));
     for (let i = 0; i < n; i++)
@@ -460,7 +480,7 @@ function foldField(o: DrapeOpts): {
       let d = 0;
       let rib = 0;
       const [x, y, z] = p;
-      if (o.kind === "upper") {
+      if (o.kind === 'upper') {
         const wa = smooth((armW - 0.25) / 0.5);
         if (wa < 1) {
           const cz = m.torsoCz(y);
@@ -499,7 +519,7 @@ function foldField(o: DrapeOpts): {
           if (o.armCap !== undefined) t = Math.min(t, o.armCap);
           d += t * wa;
         }
-      } else if (o.kind === "pants") {
+      } else if (o.kind === 'pants') {
         const wl = smooth((legW - 0.25) / 0.5);
         if (wl > 0) {
           const c = legCoord(m, p);
@@ -563,8 +583,8 @@ export function drape(
   let m = m0;
   for (let l = 0; l < (opts.levels ?? 1); l++) m = subdivide(m);
   const n = m.pos.length / 3;
-  const armW = m.attrs.find((a) => a.name === "armW")?.data;
-  const legW = m.attrs.find((a) => a.name === "legW")?.data;
+  const armW = m.attrs.find((a) => a.name === 'armW')?.data;
+  const legW = m.attrs.find((a) => a.name === 'legW')?.data;
   const field = foldField(o);
   const disp = new Float32Array(n);
   const rib = new Float32Array(n);
@@ -582,7 +602,7 @@ export function drape(
       const y = m.pos[i * 3 + 1];
       const t = smooth((top - y) / Math.max(0.05, top - hem)) ** 1.6 * gain;
       // 袖は揺らさない（腕の軸から外れて、腕に入るため）
-      const torso = o.kind === "upper" ? 1 - smooth(((armW?.[i] ?? 0) - 0.25) / 0.5) : 1;
+      const torso = o.kind === 'upper' ? 1 - smooth(((armW?.[i] ?? 0) - 0.25) / 0.5) : 1;
       swing[i * 3] = twist ? t * torso : 0;
       swing[i * 3 + 1] = o.marks.torsoCz(Math.max(y, o.marks.crotchY));
       swing[i * 3 + 2] = t * torso;
@@ -618,7 +638,7 @@ export function drape(
   for (let i = 0; i < n; i++) {
     const v = lap[id[i]] / scale;
     crease[i] = clamp(v, 0, 1);
-    ridge[i] = clamp(-v * 0.7 + disp[i] / Math.max(1e-5, o.spec.fold) * 0.5, 0, 1);
+    ridge[i] = clamp(-v * 0.7 + (disp[i] / Math.max(1e-5, o.spec.fold)) * 0.5, 0, 1);
   }
   // 面の向き：もとの面の細かいでこぼこ（体に沿わせたときの段・すじ）は、ならした面の向きで隠し、
   // しわで変わった向きだけを足す（でこぼこが光の当たり方で段やたての筋に見えないように）
@@ -640,10 +660,10 @@ export function drape(
     nrm,
     attrs: [
       ...m.attrs,
-      { name: "crease", size: 1, data: crease },
-      { name: "ridge", size: 1, data: ridge },
-      { name: "rib", size: 1, data: Array.from(rib) },
-      { name: "swing", size: 3, data: swing },
+      { name: 'crease', size: 1, data: crease },
+      { name: 'ridge', size: 1, data: ridge },
+      { name: 'rib', size: 1, data: Array.from(rib) },
+      { name: 'swing', size: 3, data: swing },
     ],
     groups: m.groups,
   };
@@ -652,9 +672,16 @@ export function drape(
 }
 
 /** 面を少しならした位置（となりの点の平均へ半分ずつ寄せる、を times 回）。ふちの点は動かさない（すその向きが変わらないように） */
-function evenOut(pos: ArrayLike<number>, id: Int32Array, W: number, groups: number[][], times: number): Float32Array {
+function evenOut(
+  pos: ArrayLike<number>,
+  id: Int32Array,
+  W: number,
+  groups: number[][],
+  times: number,
+): Float32Array {
   let cur = new Float64Array(W * 3);
-  for (let i = 0; i < id.length; i++) for (let k = 0; k < 3; k++) cur[id[i] * 3 + k] = pos[i * 3 + k];
+  for (let i = 0; i < id.length; i++)
+    for (let k = 0; k < 3; k++) cur[id[i] * 3 + k] = pos[i * 3 + k];
   const edges: number[] = [];
   for (const tri of groups)
     for (let f = 0; f < tri.length; f += 3)
@@ -692,11 +719,15 @@ function evenOut(pos: ArrayLike<number>, id: Int32Array, W: number, groups: numb
     const next = new Float64Array(W * 3);
     for (let w = 0; w < W; w++)
       for (let k = 0; k < 3; k++)
-        next[w * 3 + k] = cnt[w] && !fixed[w] ? cur[w * 3 + k] * 0.5 + (sum[w * 3 + k] / cnt[w]) * 0.5 : cur[w * 3 + k];
+        next[w * 3 + k] =
+          cnt[w] && !fixed[w]
+            ? cur[w * 3 + k] * 0.5 + (sum[w * 3 + k] / cnt[w]) * 0.5
+            : cur[w * 3 + k];
     cur = next;
   }
   const out = new Float32Array(id.length * 3);
-  for (let i = 0; i < id.length; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = cur[id[i] * 3 + k];
+  for (let i = 0; i < id.length; i++)
+    for (let k = 0; k < 3; k++) out[i * 3 + k] = cur[id[i] * 3 + k];
   return out;
 }
 
@@ -704,7 +735,11 @@ function evenOut(pos: ArrayLike<number>, id: Int32Array, W: number, groups: numb
  * ふち（すそ・袖口・袖ぐり）に布の厚みを付ける：ふちを外から内へ丸く折り返し、内側に見返しを少し付ける。
  * skip が true の輪（えりを付ける首の輪、上下2枚の継ぎ目）はそのまま
  */
-export function hems(m: ClothMesh, thick: number, skip: (cx: number, cy: number) => boolean): ClothMesh {
+export function hems(
+  m: ClothMesh,
+  thick: number,
+  skip: (cx: number, cy: number) => boolean,
+): ClothMesh {
   const { id, count: W } = weldIds(m.pos);
   // 辺の数を数え、1回しか使われない辺がふち
   const edgeUse = new Map<number, number>();
@@ -815,7 +850,8 @@ export function hems(m: ClothMesh, thick: number, skip: (cx: number, cy: number)
         nrm.push(-N);
       }
     }
-    for (const at of attrs) for (let k = 0; k < at.size; k++) at.data.push(at.data[v * at.size + k]);
+    for (const at of attrs)
+      for (let k = 0; k < at.size; k++) at.data.push(at.data[v * at.size + k]);
     return o;
   };
   for (const e of border) {

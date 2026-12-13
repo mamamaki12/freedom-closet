@@ -1,15 +1,29 @@
 // 3Dのマネキン（人体メッシュ）に服を着せる（three.js）。
 // 体型は BodyScan（輪切りの寸法）、男女・体重の大まかな形は Profile から。単位は身長＝1、床が y=0。
-import * as THREE from "three";
-import type { LookShape } from "../domain/look";
-import type { Profile } from "../domain/profile";
-import { garmentPieces, Layers, underwear, type ShoeRoom, type SwatchMatch, type UvMode } from "./garments";
-import type { FabricSpec } from "./fabric";
-import { weaveTexture } from "./weave";
-import type { Sway, SwayUniform } from "./sway";
-import { fitHuman, loadHuman, type Fitted, type Human, type V3 } from "./human";
-import { fitShoe, shoeLift, shoeMaterial, type ShoeAsset, type ShoeLook, type ShoeModel } from "./shoe";
-import type { BodyScan } from "./types";
+import * as THREE from 'three';
+import type { LookShape } from '../domain/look';
+import type { Profile } from '../domain/profile';
+import {
+  garmentPieces,
+  Layers,
+  underwear,
+  type ShoeRoom,
+  type SwatchMatch,
+  type UvMode,
+} from './garments';
+import type { FabricSpec } from './fabric';
+import { weaveTexture } from './weave';
+import type { Sway, SwayUniform } from './sway';
+import { fitHuman, loadHuman, type Fitted, type Human, type V3 } from './human';
+import {
+  fitShoe,
+  shoeLift,
+  shoeMaterial,
+  type ShoeAsset,
+  type ShoeLook,
+  type ShoeModel,
+} from './shoe';
+import type { BodyScan } from './types';
 
 export { Layers };
 
@@ -75,12 +89,12 @@ export interface Paint {
 }
 
 const SKIN = new THREE.MeshStandardMaterial({
-  color: "#dcc8b6",
+  color: '#dcc8b6',
   roughness: 0.62,
   metalness: 0,
 });
 const UNDER = new THREE.MeshStandardMaterial({
-  color: "#d3cbc1",
+  color: '#d3cbc1',
   roughness: 0.9,
   metalness: 0,
   side: THREE.DoubleSide,
@@ -89,13 +103,13 @@ const UNDER = new THREE.MeshStandardMaterial({
 /** 布の材質。sheen で布らしいやわらかな光り方にし、素材（paint.cloth）ごとに光り方・表面の凹凸・しわの陰を変える */
 export function fabric(
   paint: Paint,
-  kind: UvMode | "sleeve",
+  kind: UvMode | 'sleeve',
   sway?: SwayUniform,
 ): THREE.MeshPhysicalMaterial {
   const base =
-    kind === "whole"
+    kind === 'whole'
       ? paint.whole
-      : kind === "sleeve"
+      : kind === 'sleeve'
         ? (paint.sleeve ?? paint.swatch)
         : paint.swatch;
   const tiled = (t: THREE.Texture) => {
@@ -107,7 +121,7 @@ export function fabric(
   };
   let map: THREE.Texture | undefined;
   if (base) {
-    if (kind === "whole") {
+    if (kind === 'whole') {
       map = base.clone();
       map.needsUpdate = true;
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
@@ -116,13 +130,13 @@ export function fabric(
   const c = paint.cloth;
   // 布のつやは生地の色にする（白いつやだと、黒や紺の服が白っぽくかすんで見える）
   const mat = new THREE.MeshPhysicalMaterial({
-    color: map ? "#ffffff" : paint.color,
+    color: map ? '#ffffff' : paint.color,
     map,
     roughness: c?.roughness ?? 0.92,
     metalness: 0,
     sheen: c?.sheen ?? 0.6,
     sheenRoughness: c?.sheenRoughness ?? 0.85,
-    sheenColor: new THREE.Color(map ? "#ffffff" : paint.color),
+    sheenColor: new THREE.Color(map ? '#ffffff' : paint.color),
     sheenColorMap: map ?? null,
     specularIntensity: c?.specular ?? 1,
     clearcoat: c?.clearcoat ?? 0,
@@ -130,7 +144,7 @@ export function fabric(
     side: THREE.DoubleSide,
   });
   clothShader(mat, {
-    swatch: kind === "whole" && map && paint.swatch ? tiled(paint.swatch) : undefined,
+    swatch: kind === 'whole' && map && paint.swatch ? tiled(paint.swatch) : undefined,
     cloth: c,
     sway,
   });
@@ -154,27 +168,33 @@ function clothShader(
   if (!swatch && !cloth && !sway) return;
   mat.onBeforeCompile = (shader) => {
     if (sway) swayVertex(shader, sway);
-    let vPars = "";
-    let vMain = "";
-    let fPars = "";
+    let vPars = '';
+    let vMain = '';
+    let fPars = '';
     if (swatch) {
       shader.uniforms.swatchMap = { value: swatch };
-      vPars += "attribute vec2 swatchUv;\nattribute float photoFade;\nvarying vec2 vSwatchUv;\nvarying float vPhotoFade;\n";
-      vMain += "vSwatchUv = swatchUv;\nvPhotoFade = photoFade;\n";
-      fPars += "uniform sampler2D swatchMap;\nvarying vec2 vSwatchUv;\nvarying float vPhotoFade;\n";
+      vPars +=
+        'attribute vec2 swatchUv;\nattribute float photoFade;\nvarying vec2 vSwatchUv;\nvarying float vPhotoFade;\n';
+      vMain += 'vSwatchUv = swatchUv;\nvPhotoFade = photoFade;\n';
+      fPars += 'uniform sampler2D swatchMap;\nvarying vec2 vSwatchUv;\nvarying float vPhotoFade;\n';
     }
-    let mapChunk = "#include <map_fragment>";
+    let mapChunk = '#include <map_fragment>';
     if (swatch)
       mapChunk = `#ifdef USE_MAP\n\tdiffuseColor *= mix( texture2D( map, vMapUv ), texture2D( swatchMap, vSwatchUv ), vPhotoFade );\n#endif`;
-    let normalChunk = "#include <normal_fragment_maps>";
+    let normalChunk = '#include <normal_fragment_maps>';
     if (cloth) {
       shader.uniforms.clothMap = { value: weaveTexture(cloth.weave) };
-      shader.uniforms.ribMap = { value: weaveTexture("rib") };
-      shader.uniforms.clothScale = { value: new THREE.Vector2(1 / cloth.weaveSize[0], 1 / cloth.weaveSize[1]) };
-      shader.uniforms.clothK = { value: new THREE.Vector4(cloth.bump * BUMP, cloth.heather, cloth.weft ?? 0, cloth.crease) };
+      shader.uniforms.ribMap = { value: weaveTexture('rib') };
+      shader.uniforms.clothScale = {
+        value: new THREE.Vector2(1 / cloth.weaveSize[0], 1 / cloth.weaveSize[1]),
+      };
+      shader.uniforms.clothK = {
+        value: new THREE.Vector4(cloth.bump * BUMP, cloth.heather, cloth.weft ?? 0, cloth.crease),
+      };
       shader.uniforms.clothWear = { value: cloth.wear ?? 0 };
-      vPars += "attribute float crease;\nattribute float ridge;\nattribute float rib;\nvarying vec3 vClothPos;\nvarying vec3 vClothN;\nvarying vec3 vFold;\n";
-      vMain += "vClothPos = position;\nvClothN = normal;\nvFold = vec3( crease, ridge, rib );\n";
+      vPars +=
+        'attribute float crease;\nattribute float ridge;\nattribute float rib;\nvarying vec3 vClothPos;\nvarying vec3 vClothN;\nvarying vec3 vFold;\n';
+      vMain += 'vClothPos = position;\nvClothN = normal;\nvFold = vec3( crease, ridge, rib );\n';
       fPars += `uniform sampler2D clothMap;
 uniform sampler2D ribMap;
 uniform vec2 clothScale;
@@ -214,18 +234,18 @@ diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
 `;
     }
     shader.vertexShader = shader.vertexShader
-      .replace("#include <uv_pars_vertex>", `#include <uv_pars_vertex>\n${vPars}`)
-      .replace("#include <uv_vertex>", `#include <uv_vertex>\n${vMain}`);
+      .replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\n${vPars}`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n${vMain}`);
     let frag = shader.fragmentShader
-      .replace("#include <map_pars_fragment>", `#include <map_pars_fragment>\n${fPars}`)
-      .replace("#include <map_fragment>", mapChunk)
-      .replace("#include <normal_fragment_maps>", normalChunk);
+      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${fPars}`)
+      .replace('#include <map_fragment>', mapChunk)
+      .replace('#include <normal_fragment_maps>', normalChunk);
     if (swatch)
       frag = frag.replace(
-        "#include <lights_physical_fragment>",
+        '#include <lights_physical_fragment>',
         THREE.ShaderChunk.lights_physical_fragment.replace(
-          "texture2D( sheenColorMap, vSheenColorMapUv ).rgb",
-          "mix( texture2D( sheenColorMap, vSheenColorMapUv ).rgb, texture2D( swatchMap, vSwatchUv ).rgb, vPhotoFade )",
+          'texture2D( sheenColorMap, vSheenColorMapUv ).rgb',
+          'mix( texture2D( sheenColorMap, vSheenColorMapUv ).rgb, texture2D( swatchMap, vSwatchUv ).rgb, vPhotoFade )',
         ),
       );
     shader.fragmentShader = frag;
@@ -238,11 +258,14 @@ diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
  * ばねの値を掛ける。ひねれは胴の軸のまわりに回し、広がりは軸から外へ。波打ちは面の向きに、外側へだけ出す
  * （内側に入ると、中の服や脚に入るため）。布の模様（vClothPos）は動かす前の位置のままにして、布に張り付いて動かす
  */
-function swayVertex(shader: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }, sway: SwayUniform) {
+function swayVertex(
+  shader: { vertexShader: string; uniforms: Record<string, THREE.IUniform> },
+  sway: SwayUniform,
+) {
   shader.uniforms.swayK = sway;
   shader.vertexShader = shader.vertexShader
     .replace(
-      "#include <common>",
+      '#include <common>',
       `#include <common>
 attribute vec3 swing;
 uniform vec4 swayK;
@@ -270,33 +293,33 @@ vec3 swayPos( vec3 p, vec3 n ) {
 }`,
     )
     .replace(
-      "#include <begin_vertex>",
-      "#include <begin_vertex>\ntransformed = swayPos( transformed, normal );",
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\ntransformed = swayPos( transformed, normal );',
     );
-  if (shader.vertexShader.includes("#include <beginnormal_vertex>"))
+  if (shader.vertexShader.includes('#include <beginnormal_vertex>'))
     shader.vertexShader = shader.vertexShader.replace(
-      "#include <beginnormal_vertex>",
-      "#include <beginnormal_vertex>\nobjectNormal = swayRot( objectNormal, swayK.x * swing.x );",
+      '#include <beginnormal_vertex>',
+      '#include <beginnormal_vertex>\nobjectNormal = swayRot( objectNormal, swayK.x * swing.x );',
     );
 }
 
 /** 揺れる服の影（影を作るときにも同じように動かす） */
 function swayDepth(sway: SwayUniform): THREE.MeshDepthMaterial {
-  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  const m = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    side: THREE.DoubleSide,
+  });
   m.onBeforeCompile = (shader) => swayVertex(shader, sway);
-  m.customProgramCacheKey = () => "sway-depth";
+  m.customProgramCacheKey = () => 'sway-depth';
   return m;
 }
 
 /** 表面の凹凸の強さ（素材の bump に掛ける） */
 const BUMP = 0.12;
 
-function geometryOf(
-  pos: Float32Array,
-  index: Uint16Array | Uint32Array,
-): THREE.BufferGeometry {
+function geometryOf(pos: Float32Array, index: Uint16Array | Uint32Array): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   g.computeVertexNormals();
   return g;
@@ -304,7 +327,7 @@ function geometryOf(
 
 /** 靴の種類ごとの、本物の靴の3Dの型（読み込めていなければ undefined。サンダルは足の形から作る） */
 function shoeAsset(fig: Figure, style: ShoeStyle): ShoeAsset | undefined {
-  return style === "boots" ? fig.boot : style === "sandals" ? undefined : fig.shoe;
+  return style === 'boots' ? fig.boot : style === 'sandals' ? undefined : fig.shoe;
 }
 
 /** 体の頂点の位置。靴をはくときは、足を少し小さくして靴から出ないようにする */
@@ -314,14 +337,14 @@ function tuckFeet(fig: Figure, style: ShoeStyle | undefined): Float32Array {
   if (!style) return pos;
   const m = fit.marks;
   const asset = !!shoeAsset(fig, style);
-  const feet = asset || style === "sandals" ? [measureFoot(fig, -1), measureFoot(fig, 1)] : [];
-  const sandal = shoeSpec("sandals");
+  const feet = asset || style === 'sandals' ? [measureFoot(fig, -1), measureFoot(fig, 1)] : [];
+  const sandal = shoeSpec('sandals');
   for (let i = 0; i < pos.length / 3; i++) {
     if (human.body.parts[i * 4 + 2] < 0.5) continue;
     const y = pos[i * 3 + 1];
     const s = pos[i * 3] < 0 ? 0 : 1;
     const f = m.foot[s];
-    if (style === "sandals") {
+    if (style === 'sandals') {
       // サンダルは足が見えるので小さくせず、足の裏を中敷きの上にのせる（すねまでの間で少しずつ縮める）
       const top = f.ankle[1] + 0.05;
       if (y > top) continue;
@@ -341,7 +364,7 @@ function tuckFeet(fig: Figure, style: ShoeStyle | undefined): Float32Array {
       const cx = footAt(fs, t).cx;
       pos[i * 3] = cx + (pos[i * 3] - cx) * (1 - 0.25 * w);
       // 足の裏は靴底の上へ（革靴は底が薄いので低めに）
-      const sole = style === "leather" ? 0.006 : 0.012;
+      const sole = style === 'leather' ? 0.006 : 0.012;
       pos[i * 3 + 1] = y * (1 - 0.25 * w) + sole * w;
       pos[i * 3 + 2] = f.ankle[2] + (pos[i * 3 + 2] - f.ankle[2]) * (1 - 0.08 * w);
       continue;
@@ -384,8 +407,7 @@ interface Station {
 }
 const SEG = 28;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const clamp = (v: number, lo: number, hi: number) =>
-  Math.min(hi, Math.max(lo, v));
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** 楕円の輪を順につないだ筒。power を大きくすると角ばる */
 function loft(
@@ -410,10 +432,7 @@ function loft(
       next[1] - prev[1],
       next[2] - prev[2],
     ).normalize();
-    const ref =
-      Math.abs(d.y) > 0.6
-        ? new THREE.Vector3(0, 0, 1)
-        : new THREE.Vector3(0, 1, 0);
+    const ref = Math.abs(d.y) > 0.6 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
     let n1 = new THREE.Vector3().crossVectors(d, ref);
     if (n1.lengthSq() < 1e-6) n1 = new THREE.Vector3(1, 0, 0);
     n1.normalize();
@@ -428,24 +447,16 @@ function loft(
       const cut = s.cap !== undefined && py > s.cap;
       // 履き口の穴は真ん中あたりだけ（端は靴の上面）
       clipped.push(cut && Math.abs(a) < s.rx * 0.62);
-      pos.push(
-        s.c[0] + n1.x * a + n2.x * b,
-        cut ? s.cap! : py,
-        s.c[2] + n1.z * a + n2.z * b,
-      );
+      pos.push(s.c[0] + n1.x * a + n2.x * b, cut ? s.cap! : py, s.c[2] + n1.z * a + n2.z * b);
       uv.push((j / SEG) * 2, (n > 1 ? i / (n - 1) : 0) * 2);
     }
   }
   let flipAll = false;
   if (n > 1) {
     const m = Math.floor((n - 1) / 2);
-    const P = (i: number, j: number) =>
-      new THREE.Vector3().fromArray(pos, (i * (SEG + 1) + j) * 3);
+    const P = (i: number, j: number) => new THREE.Vector3().fromArray(pos, (i * (SEG + 1) + j) * 3);
     const p0 = P(m, 0);
-    const normal = new THREE.Vector3().crossVectors(
-      P(m, 1).sub(p0),
-      P(m + 1, 0).sub(p0),
-    );
+    const normal = new THREE.Vector3().crossVectors(P(m, 1).sub(p0), P(m + 1, 0).sub(p0));
     const outward = p0.clone().sub(new THREE.Vector3(...stations[m].c));
     flipAll = normal.dot(outward) < 0;
   }
@@ -454,10 +465,7 @@ function loft(
       const a = i * (SEG + 1) + j;
       const b = a + SEG + 1;
       // 切り詰めた点だけでできた面（履き口の中）は別の材質に
-      const to =
-        clipped[a] && clipped[a + 1] && clipped[b] && clipped[b + 1]
-          ? lid
-          : idx;
+      const to = clipped[a] && clipped[a + 1] && clipped[b] && clipped[b + 1] ? lid : idx;
       if (flipAll) to.push(a, b, a + 1, a + 1, b, b + 1);
       else to.push(a, a + 1, b, a + 1, b + 1, b);
     }
@@ -470,8 +478,7 @@ function loft(
     const c = new THREE.Vector3(...s.c);
     const other = new THREE.Vector3(...stations[end ? i - 1 : i + 1].c);
     const outward = c.clone().sub(other);
-    const P = (j: number) =>
-      new THREE.Vector3().fromArray(pos, (i * (SEG + 1) + j) * 3);
+    const P = (j: number) => new THREE.Vector3().fromArray(pos, (i * (SEG + 1) + j) * 3);
     const normal = new THREE.Vector3().crossVectors(P(0).sub(c), P(1).sub(c));
     const flip = normal.dot(outward) < 0;
     for (let j = 0; j < SEG; j++) {
@@ -483,8 +490,8 @@ function loft(
   if (opts.capStart && n > 1) cap(0, false);
   if (opts.capEnd && n > 1) cap(n - 1, true);
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex([...idx, ...lid]);
   g.addGroup(0, idx.length, 0);
   if (lid.length) g.addGroup(idx.length, lid.length, 1);
@@ -588,46 +595,46 @@ const smoothstep = (t: number) => {
   return u * u * (3 - 2 * u);
 };
 
-type ShoeStyle = Extract<LookShape, { kind: "shoes" }>["style"];
+type ShoeStyle = Extract<LookShape, { kind: 'shoes' }>['style'];
 
 /** 靴の種類ごとの寸法（身長＝1。0.006 ≈ 1cm） */
 function shoeSpec(style: ShoeStyle) {
   switch (style) {
-    case "sneakers":
+    case 'sneakers':
       return {
         pad: 0.0045,
         // 底：厚めで、かかとが少し高い
         sole: (t: number) => 0.012 + 0.004 * (1 - smoothstep((t - 0.2) / 0.35)),
         // 履き口：かかとの高さと、甲が始まる位置（t）と、そこでの高さ
         collar: { heel: 0.037, throat: 0.42, tongue: 0.052, gap: 0.004 },
-        soleColor: "#ecE9e2",
+        soleColor: '#ecE9e2',
         roughness: 0.8,
         clearcoat: 0,
       };
-    case "leather":
+    case 'leather':
       return {
         pad: 0.004,
         sole: (t: number) => 0.006 + 0.012 * (1 - smoothstep((t - 0.22) / 0.1)),
         collar: { heel: 0.031, throat: 0.56, tongue: 0.047, gap: 0.003 },
-        soleColor: "#2a2421",
+        soleColor: '#2a2421',
         roughness: 0.3,
         clearcoat: 0.6,
       };
-    case "boots":
+    case 'boots':
       return {
         pad: 0.0055,
         sole: (t: number) => 0.01 + 0.012 * (1 - smoothstep((t - 0.22) / 0.1)),
         collar: undefined,
-        soleColor: "#26221f",
+        soleColor: '#26221f',
         roughness: 0.45,
         clearcoat: 0.2,
       };
-    case "sandals":
+    case 'sandals':
       return {
         pad: 0.003,
         sole: (t: number) => 0.009 + 0.003 * (1 - smoothstep((t - 0.2) / 0.35)),
         collar: undefined,
-        soleColor: "#c4a36e",
+        soleColor: '#c4a36e',
         roughness: 0.5,
         clearcoat: 0.1,
       };
@@ -644,11 +651,7 @@ function shoeParam(fs: FootShape, u: number) {
   const z = lerp(fs.heelZ - HEEL_EXT, fs.toeZ + TOE_EXT, u);
   const len = fs.toeZ - fs.heelZ;
   const t = (z - fs.heelZ) / len;
-  const over = clamp(
-    t < 0 ? (-t * len) / HEEL_EXT : t > 1 ? ((t - 1) * len) / TOE_EXT : 0,
-    0,
-    1,
-  );
+  const over = clamp(t < 0 ? (-t * len) / HEEL_EXT : t > 1 ? ((t - 1) * len) / TOE_EXT : 0, 0, 1);
   // 足からはみ出した分は、だ円を描いてすぼめる（先が平らな壁にならない）
   const round = Math.max(0, 1 - over * over);
   return { z, t, taperW: Math.sqrt(round), taperH: round ** 0.7 };
@@ -670,12 +673,7 @@ function upperStations(fs: FootShape, spec: ShoeSpec, extra = 0): Station[] {
     );
     let cap: number | undefined;
     if (spec.collar && t < spec.collar.throat) {
-      cap =
-        lerp(
-          spec.collar.heel,
-          spec.collar.tongue,
-          smoothstep(t / spec.collar.throat),
-        ) + extra;
+      cap = lerp(spec.collar.heel, spec.collar.tongue, smoothstep(t / spec.collar.throat)) + extra;
       // 履き口のすぐ上で丸く閉じるようにして、切り口が広い平らな面にならないようにする
       top = Math.min(top, cap + spec.collar.gap);
     }
@@ -707,21 +705,12 @@ function soleStations(fs: FootShape, spec: ShoeSpec): Station[] {
 }
 
 /** 細長い帯（靴ひもの部分、サンダルのベルト）。points に沿って、widthAxis の向きに幅を持つ */
-function ribbon(
-  points: V3[],
-  widthAxis: V3,
-  halfW: number,
-  thick: number,
-): THREE.BufferGeometry {
+function ribbon(points: V3[], widthAxis: V3, halfW: number, thick: number): THREE.BufferGeometry {
   const pos: number[] = [];
   const frames = points.map((p, i) => {
     const a = points[Math.max(0, i - 1)];
     const b = points[Math.min(points.length - 1, i + 1)];
-    const d = new THREE.Vector3(
-      b[0] - a[0],
-      b[1] - a[1],
-      b[2] - a[2],
-    ).normalize();
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
     const w = new THREE.Vector3(...widthAxis);
     w.sub(d.clone().multiplyScalar(w.dot(d))).normalize();
     const n = new THREE.Vector3().crossVectors(d, w).normalize();
@@ -732,20 +721,18 @@ function ribbon(
     ];
     return [corner(1, 1), corner(-1, 1), corner(-1, -1), corner(1, -1)];
   });
-  const quad = (a: V3, b: V3, c: V3, d: V3) =>
-    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const quad = (a: V3, b: V3, c: V3, d: V3) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
   for (let i = 0; i < frames.length - 1; i++) {
     const A = frames[i];
     const B = frames[i + 1];
-    for (let e = 0; e < 4; e++)
-      quad(A[e], B[e], B[(e + 1) % 4], A[(e + 1) % 4]);
+    for (let e = 0; e < 4; e++) quad(A[e], B[e], B[(e + 1) % 4], A[(e + 1) % 4]);
   }
   const first = frames[0];
   const last = frames[frames.length - 1];
   quad(first[0], first[1], first[2], first[3]);
   quad(last[3], last[2], last[1], last[0]);
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   return g;
 }
@@ -822,7 +809,11 @@ function slices(
  * outer は外側の面：いちばん外の点から SHAFT_SKIN の内側までにある点のうち、いちばん内のもの
  * （出っぱりを外側の面と取り違えないように）。点のない向きは 0
  */
-function outerRadius(B: number[], c: [number, number], ns: number): { far: Float32Array; outer: Float32Array } {
+function outerRadius(
+  B: number[],
+  c: [number, number],
+  ns: number,
+): { far: Float32Array; outer: Float32Array } {
   const sectorOf = (x: number, z: number) =>
     Math.floor(((Math.atan2(z - c[1], x - c[0]) / (Math.PI * 2) + 1) % 1) * ns) % ns;
   const far = new Float32Array(ns);
@@ -872,7 +863,8 @@ function shoeRoomOf(shafts: Map<1 | -1, Shaft>): ShoeRoom {
     const k = Math.floor(sf);
     const v = sf - k;
     const at = (bb: number, kk: number) => sh.outer[bb * sh.ns + (((kk % sh.ns) + sh.ns) % sh.ns)];
-    let r = lerp(lerp(at(b, k), at(b, k + 1), v), lerp(at(b + 1, k), at(b + 1, k + 1), v), u) + PANTS_GAP;
+    let r =
+      lerp(lerp(at(b, k), at(b, k + 1), v), lerp(at(b + 1, k), at(b + 1, k + 1), v), u) + PANTS_GAP;
     if (y > sh.top) r -= (y - sh.top) * 0.35;
     return [c[0], c[1], r];
   };
@@ -902,7 +894,14 @@ function fitShaft(
   const NS = 24;
   const parts = fig.human.body.parts;
   const onLeg = (i: number) => parts[i * 4 + 2] >= 0.5 && Math.sign(body[i * 3]) === side;
-  const legCut = slices(body, fig.human.body.index, y0, STEP, NB, (a, b, c) => onLeg(a) && onLeg(b) && onLeg(c));
+  const legCut = slices(
+    body,
+    fig.human.body.index,
+    y0,
+    STEP,
+    NB,
+    (a, b, c) => onLeg(a) && onLeg(b) && onLeg(c),
+  );
   const bootCut = slices(P, geo.index!.array, y0, STEP, NB);
   // 脚の切り口の中心（切り口のない高さは、となりの高さのもの）
   const center: ([number, number] | undefined)[] = legCut.map((pts) => {
@@ -947,7 +946,8 @@ function fitShaft(
     const at = (bb: number, kk: number) => scale[clamp(bb, 0, NB - 1) * NS + ((kk + NS) % NS)];
     for (let b = 0; b < NB; b++)
       for (let k = 0; k < NS; k++) {
-        const avg = (at(b, k) * 4 + at(b, k - 1) * 2 + at(b, k + 1) * 2 + at(b - 1, k) + at(b + 1, k)) / 10;
+        const avg =
+          (at(b, k) * 4 + at(b, k - 1) * 2 + at(b, k + 1) * 2 + at(b - 1, k) + at(b + 1, k)) / 10;
         next[b * NS + k] = Math.max(avg, at(b, k));
       }
     scale = next;
@@ -1003,7 +1003,11 @@ function fitShaft(
   const outer = new Float32Array(NB * NS);
   for (let b = 0; b < NB; b++)
     for (let k = 0; k < NS; k++)
-      outer[b * NS + k] = Math.max(far[b * NS + k], far[b * NS + ((k + 1) % NS)], far[b * NS + ((k + NS - 1) % NS)]);
+      outer[b * NS + k] = Math.max(
+        far[b * NS + k],
+        far[b * NS + ((k + 1) % NS)],
+        far[b * NS + ((k + NS - 1) % NS)],
+      );
   return { y0, step: STEP, nb: NB, ns: NS, center: C, outer, top };
 }
 
@@ -1028,7 +1032,8 @@ export function strapPath(section: number[], floor: number): [number, number][] 
   // 凸包の上側（左から右へ）
   const hull: [number, number][] = [];
   for (const q of pts) {
-    while (hull.length >= 2 && cross(hull[hull.length - 2], hull[hull.length - 1], q) >= 0) hull.pop();
+    while (hull.length >= 2 && cross(hull[hull.length - 2], hull[hull.length - 1], q) >= 0)
+      hull.pop();
     hull.push(q);
   }
   // 両はしから底の中へまっすぐ下ろす
@@ -1057,7 +1062,10 @@ export function strapPath(section: number[], floor: number): [number, number][] 
     const next: [number, number][] = [path[0]];
     for (let i = 0; i < path.length - 1; i++) {
       const [p, q] = [path[i], path[i + 1]];
-      next.push([lerp(p[0], q[0], 0.25), lerp(p[1], q[1], 0.25)], [lerp(p[0], q[0], 0.75), lerp(p[1], q[1], 0.75)]);
+      next.push(
+        [lerp(p[0], q[0], 0.25), lerp(p[1], q[1], 0.25)],
+        [lerp(p[0], q[0], 0.75), lerp(p[1], q[1], 0.75)],
+      );
     }
     next.push(path[path.length - 1]);
     path = next;
@@ -1066,7 +1074,12 @@ export function strapPath(section: number[], floor: number): [number, number][] 
 }
 
 /** 通り道（z = z0 の面の上）に沿った、角の丸い平たい帯。幅は z の向き */
-function strapTube(path: [number, number][], z0: number, halfW: number, thick: number): THREE.BufferGeometry {
+function strapTube(
+  path: [number, number][],
+  z0: number,
+  halfW: number,
+  thick: number,
+): THREE.BufferGeometry {
   const M = 16;
   const e = 2 / 5;
   const sgnPow = (v: number) => Math.sign(v) * Math.abs(v) ** e;
@@ -1098,7 +1111,7 @@ function strapTube(path: [number, number][], z0: number, halfW: number, thick: n
       idx.push(a, a + M, b, b, a + M, b + M);
     }
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -1113,7 +1126,7 @@ export function fitShoes(
   model: ShoeModel,
   look: ShoeLook,
 ): { geos: THREE.BufferGeometry[]; room?: ShoeRoom } {
-  const body = look === "boots" ? tuckFeet(fig, "boots") : undefined;
+  const body = look === 'boots' ? tuckFeet(fig, 'boots') : undefined;
   const shafts = new Map<1 | -1, Shaft>();
   const geos = ([-1, 1] as const).map((side) => {
     const geo = fitShoe(model, measureFoot(fig, side), side, shoeLift(look));
@@ -1127,7 +1140,7 @@ export function fitShoes(
 /** 靴。足の形を体のメッシュから測って作る。ブーツの筒はタイツの脚の部分を使う */
 function buildShoes(
   fig: Figure,
-  shape: Extract<LookShape, { kind: "shoes" }>,
+  shape: Extract<LookShape, { kind: 'shoes' }>,
   paint: Paint,
 ): THREE.Group {
   const g = new THREE.Group();
@@ -1135,7 +1148,7 @@ function buildShoes(
   const asset = shoeAsset(fig, style);
   if (asset) {
     // スニーカー・革靴・ブーツは本物の靴の3Dの型を、足の長さ・幅・向きに合わせて置く（革靴は底を薄く、表面を革に）
-    const look = style === "leather" ? "leather" : style === "boots" ? "boots" : "sneakers";
+    const look = style === 'leather' ? 'leather' : style === 'boots' ? 'boots' : 'sneakers';
     const mat = shoeMaterial(asset, paint.tone ?? paint.color, look);
     const { geos, room } = fitShoes(fig, asset.model, look);
     for (const geo of geos) {
@@ -1155,20 +1168,20 @@ function buildShoes(
     metalness: 0,
     clearcoat: spec.clearcoat,
     clearcoatRoughness: 0.35,
-    sheen: style === "sneakers" ? 0.2 : 0,
+    sheen: style === 'sneakers' ? 0.2 : 0,
     side: THREE.DoubleSide,
   });
-  const sandals = style === "sandals";
+  const sandals = style === 'sandals';
   const soleMat = new THREE.MeshStandardMaterial({
     // サンダルの底はベルトと同じ色の仲間（少し濃く）。ほかは靴の種類ごとの色
-    color: sandals ? base.clone().lerp(new THREE.Color("#3a3330"), 0.35) : spec.soleColor,
-    roughness: style === "sneakers" ? 0.65 : sandals ? 0.8 : 0.5,
+    color: sandals ? base.clone().lerp(new THREE.Color('#3a3330'), 0.35) : spec.soleColor,
+    roughness: style === 'sneakers' ? 0.65 : sandals ? 0.8 : 0.5,
     metalness: 0,
   });
   // サンダルの中敷き：ベルトの色を少し明るく、くすませた色
   const bedMat = sandals
     ? new THREE.MeshStandardMaterial({
-        color: base.clone().lerp(new THREE.Color("#d9cfc0"), 0.18),
+        color: base.clone().lerp(new THREE.Color('#d9cfc0'), 0.18),
         roughness: 0.9,
         metalness: 0,
       })
@@ -1183,14 +1196,14 @@ function buildShoes(
   // 靴ひものところ：濃い靴なら明るく、明るい靴なら少し濃く
   const light = (base.r + base.g + base.b) / 3 > 0.6;
   const laceMat = new THREE.MeshStandardMaterial({
-    color: light ? base.clone().multiplyScalar(0.8) : "#e6e2da",
+    color: light ? base.clone().multiplyScalar(0.8) : '#e6e2da',
     roughness: 0.75,
     metalness: 0,
     side: THREE.DoubleSide,
   });
   // 履き口の中（中敷き・靴下が見えるところ）は暗く
   const insideMat = new THREE.MeshStandardMaterial({
-    color: "#2b2622",
+    color: '#2b2622',
     roughness: 0.95,
     metalness: 0,
     side: THREE.DoubleSide,
@@ -1211,7 +1224,7 @@ function buildShoes(
       }),
       soleMat,
     );
-    if (style === "sandals") {
+    if (style === 'sandals') {
       // 底の上に中敷き（少し明るい色）を重ね、ベルトを2本、足の甲に沿わせてわたす
       const bed = soleStations(fs, spec).map((st) => ({
         ...st,
@@ -1251,11 +1264,9 @@ function buildShoes(
     const m = new THREE.Mesh(upperGeo, [upperMat, insideMat]);
     m.castShadow = true;
     g.add(m);
-    if (style === "sneakers") {
+    if (style === 'sneakers') {
       // つま先の補強と、靴ひもの部分
-      const toe = upperStations(fs, spec, 0.0012).filter(
-        (_, k) => k / SHOE_N >= 0.86,
-      );
+      const toe = upperStations(fs, spec, 0.0012).filter((_, k) => k / SHOE_N >= 0.86);
       add(loft(toe, { power: 2.3, capStart: true, capEnd: true }), soleMat);
       const pts: V3[] = [];
       for (let k = 0; k <= 8; k++) {
@@ -1282,7 +1293,7 @@ function buildShoes(
       );
     }
   }
-  if (style === "boots") {
+  if (style === 'boots') {
     const { human, fit } = fig;
     const mesh = human.tights;
     const pos = fit.tights;
@@ -1297,9 +1308,7 @@ function buildShoes(
       const c = mesh.index[f + 2];
       if (
         [a, b, c].some((v) => aux.legT[v] >= topT) &&
-        [a, b, c].every(
-          (v) => mesh.parts[v * 4 + 2] >= 0.5 && pos[v * 3 + 1] >= lowY,
-        )
+        [a, b, c].every((v) => mesh.parts[v * 4 + 2] >= 0.5 && pos[v * 3 + 1] >= lowY)
       )
         legIdx.push(a, b, c);
     }
@@ -1316,7 +1325,7 @@ function buildShoes(
       index.push(j);
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(out, 3));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
     geo.setIndex(index);
     geo.computeVertexNormals();
     // 少し外にふくらませる（足首のところはアッパーと重なるように広めに）
@@ -1324,14 +1333,8 @@ function buildShoes(
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i);
-      const e =
-        0.008 + 0.003 * smoothstep((fit.marks.ankleY + 0.03 - y) / 0.04);
-      p.setXYZ(
-        i,
-        p.getX(i) + n.getX(i) * e,
-        y + n.getY(i) * e,
-        p.getZ(i) + n.getZ(i) * e,
-      );
+      const e = 0.008 + 0.003 * smoothstep((fit.marks.ankleY + 0.03 - y) / 0.04);
+      p.setXYZ(i, p.getX(i) + n.getX(i) * e, y + n.getY(i) * e, p.getZ(i) + n.getZ(i) * e);
     }
     geo.computeVertexNormals();
     add(geo, upperMat);
@@ -1347,7 +1350,7 @@ export function buildGarment(
   layers?: Layers,
   sway?: Sway,
 ): THREE.Group {
-  if (shape.kind === "shoes") return buildShoes(fig, shape, paint);
+  if (shape.kind === 'shoes') return buildShoes(fig, shape, paint);
   const g = new THREE.Group();
   // 回したときに揺れる（素材ごとのばね。sway.ts）
   const u = sway && paint.cloth ? sway.add(paint.cloth) : undefined;
@@ -1368,15 +1371,17 @@ export function buildGarment(
   )) {
     // しわの陰・リブの値がない形（えり）は 0 にしておく（属性がないと、描くときの値が決まらない）
     const geo = piece.geometry;
-    const count = geo.getAttribute("position").count;
-    for (const name of ["crease", "ridge", "rib"])
-      if (!geo.getAttribute(name)) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count), 1));
-    if (!geo.getAttribute("swing")) geo.setAttribute("swing", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    const count = geo.getAttribute('position').count;
+    for (const name of ['crease', 'ridge', 'rib'])
+      if (!geo.getAttribute(name))
+        geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count), 1));
+    if (!geo.getAttribute('swing'))
+      geo.setAttribute('swing', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     // 材質は 0: 前（写真1枚）、1: 背中・パンツなど（生地の見本）、2: 袖（袖の見本）
     const mesh = new THREE.Mesh(piece.geometry, [
       fabric(paint, piece.body, u),
-      fabric(paint, "swatch", u),
-      fabric(paint, "sleeve", u),
+      fabric(paint, 'swatch', u),
+      fabric(paint, 'sleeve', u),
     ]);
     mesh.castShadow = true;
     if (u) mesh.customDepthMaterial = swayDepth(u);

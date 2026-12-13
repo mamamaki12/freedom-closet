@@ -1,12 +1,12 @@
 // 服1着ぶんの入力欄。種類はタップで選ぶだけ、細かい項目は「詳しく」にしまっておく。
-import { ChevronRight, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
-import { ColorChips, ColorDot, usePhotoUrl } from "../components/common";
-import { ICON } from "../components/icons";
-import { guessFabric } from "../body/fabric";
-import { COLORS } from "../domain/colors";
-import { PRESETS, applyPreset } from "../domain/presets";
-import { CLOTHING_SIZES, SHOE_SIZES } from "../domain/profile";
+import { ChevronRight, SlidersHorizontal } from 'lucide-react';
+import { useState } from 'react';
+import { ColorChips, ColorDot, usePhotoUrl } from '../components/common';
+import { ICON } from '../components/icons';
+import { guessFabric } from '../body/fabric';
+import { COLORS } from '../domain/colors';
+import { PRESETS, applyPreset } from '../domain/presets';
+import { CLOTHING_SIZES, SHOE_SIZES } from '../domain/profile';
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -23,25 +23,28 @@ import {
   type GarmentInfo,
   type Season,
   type Warmth,
-} from "../domain/types";
+} from '../domain/types';
 
-export type Draft = Omit<GarmentInfo, "id">;
+export type Draft = Omit<GarmentInfo, 'id'>;
 
 export const EMPTY_DRAFT: Draft = {
-  category: "tops",
-  subType: "",
-  color: "black",
-  seasons: ["spring", "autumn"],
-  formality: "casual",
+  category: 'tops',
+  subType: '',
+  color: 'black',
+  seasons: ['spring', 'autumn'],
+  formality: 'casual',
   warmth: 2,
 };
 
-const WARMTH_LABELS = ["薄手", "普通", "厚手"];
+const WARMTH_LABELS = ['薄手', '普通', '厚手'];
 
 /** 「花柄のシャツ」のように、今の入力内容を一言で */
 export function detailSummary(d: Draft): string {
-  const seasons = d.seasons.length === 4 ? "通年" : d.seasons.map((s) => SEASON_LABELS[s]).join("・") || "季節なし";
-  const material = d.material ? `／${FABRIC_LABELS[d.material]}` : "";
+  const seasons =
+    d.seasons.length === 4
+      ? '通年'
+      : d.seasons.map((s) => SEASON_LABELS[s]).join('・') || '季節なし';
+  const material = d.material ? `／${FABRIC_LABELS[d.material]}` : '';
   return `${seasons}／${FORMALITY_LABELS[d.formality]}／${WARMTH_LABELS[d.warmth - 1]}${material}`;
 }
 
@@ -55,14 +58,16 @@ export function GarmentEditor({
   value: Draft;
   onChange: (d: Draft) => void;
   /** 「判定中…」などの表示 */
-  status?: { text: string; progress?: number; tone?: "info" | "warn" };
+  status?: { text: string; progress?: number; tone?: 'info' | 'warn' };
 }) {
   const url = usePhotoUrl(photo);
   const [category, setCategory] = useState<Category>(value.category);
   const [custom, setCustom] = useState(false);
   // 一覧にない名前（AIが「ポロシャツ」と答えたなど）のときも、入力欄を出す
   const showCustom =
-    custom || (value.subType !== "" && !PRESETS.some((p) => p.category === value.category && p.subType === value.subType));
+    custom ||
+    (value.subType !== '' &&
+      !PRESETS.some((p) => p.category === value.category && p.subType === value.subType));
   const set = (patch: Partial<Draft>) => onChange({ ...value, ...patch });
 
   // AIの判定などで種類が外から変わったら、表示中のカテゴリもそろえる
@@ -73,18 +78,23 @@ export function GarmentEditor({
   }
 
   const presets = PRESETS.filter((p) => p.category === category);
-  const baseSizes: readonly string[] = value.category === "shoes" ? SHOE_SIZES : CLOTHING_SIZES;
+  const baseSizes: readonly string[] = value.category === 'shoes' ? SHOE_SIZES : CLOTHING_SIZES;
   // 一覧にないサイズ（「W30」など）も選ばれた状態で見せる
-  const sizeChoices = value.size && !baseSizes.includes(value.size) ? [value.size, ...baseSizes] : baseSizes;
+  const sizeChoices =
+    value.size && !baseSizes.includes(value.size) ? [value.size, ...baseSizes] : baseSizes;
   const toggleSeason = (s: Season) =>
-    set({ seasons: value.seasons.includes(s) ? value.seasons.filter((x) => x !== s) : [...value.seasons, s] });
+    set({
+      seasons: value.seasons.includes(s)
+        ? value.seasons.filter((x) => x !== s)
+        : [...value.seasons, s],
+    });
 
   return (
     <div className="editor">
       <div className="editor-photo">{url && <img src={url} alt="登録する服" />}</div>
 
       {status && (
-        <div className={`status ${status.tone ?? "info"}`} role="status">
+        <div className={`status ${status.tone ?? 'info'}`} role="status">
           {status.text}
           {status.progress !== undefined && <progress value={status.progress} max={1} />}
         </div>
@@ -99,7 +109,7 @@ export function GarmentEditor({
               type="button"
               role="tab"
               aria-selected={category === c}
-              className={category === c ? "on" : ""}
+              className={category === c ? 'on' : ''}
               onClick={() => setCategory(c)}
             >
               {CATEGORY_LABELS[c]}
@@ -111,7 +121,7 @@ export function GarmentEditor({
             <button
               key={p.subType}
               type="button"
-              className={`chip${!showCustom && value.category === p.category && value.subType === p.subType ? " on" : ""}`}
+              className={`chip${!showCustom && value.category === p.category && value.subType === p.subType ? ' on' : ''}`}
               onClick={() => {
                 setCustom(false);
                 onChange(applyPreset(value, p));
@@ -122,10 +132,10 @@ export function GarmentEditor({
           ))}
           <button
             type="button"
-            className={`chip${showCustom ? " on" : ""}`}
+            className={`chip${showCustom ? ' on' : ''}`}
             onClick={() => {
               setCustom(true);
-              set({ category, subType: "" });
+              set({ category, subType: '' });
             }}
           >
             その他
@@ -150,7 +160,7 @@ export function GarmentEditor({
             <button
               key={c}
               type="button"
-              className={`swatch${value.color === c ? " on" : ""}`}
+              className={`swatch${value.color === c ? ' on' : ''}`}
               onClick={() => set({ color: c })}
               aria-pressed={value.color === c}
             >
@@ -164,21 +174,23 @@ export function GarmentEditor({
       <section className="field-group" aria-label="柄">
         <div className="chips">
           {PATTERNS.map((p) => {
-            const on = (value.pattern ?? "solid") === p;
+            const on = (value.pattern ?? 'solid') === p;
             return (
               <button
                 key={p}
                 type="button"
-                className={`chip${on ? " on" : ""}`}
+                className={`chip${on ? ' on' : ''}`}
                 aria-pressed={on}
-                onClick={() => set(p === "solid" ? { pattern: "solid", subColor: undefined } : { pattern: p })}
+                onClick={() =>
+                  set(p === 'solid' ? { pattern: 'solid', subColor: undefined } : { pattern: p })
+                }
               >
                 {PATTERN_LABELS[p]}
               </button>
             );
           })}
         </div>
-        {value.pattern && value.pattern !== "solid" && (
+        {value.pattern && value.pattern !== 'solid' && (
           <>
             <p className="hint">柄の色（分かれば）</p>
             <ColorChips
@@ -193,12 +205,12 @@ export function GarmentEditor({
       {/* 設定の「いつものサイズ」と同じ、同じ幅のマス目（右端で切れない） */}
       <section className="field-group size-row" aria-label="サイズ">
         <span className="size-row-label">サイズ</span>
-        <div className={`size-grid ${value.category === "shoes" ? "shoes" : "clothing"}`}>
+        <div className={`size-grid ${value.category === 'shoes' ? 'shoes' : 'clothing'}`}>
           {sizeChoices.map((s) => (
             <button
               key={s}
               type="button"
-              className={`chip${value.size === s ? " on" : ""}`}
+              className={`chip${value.size === s ? ' on' : ''}`}
               aria-pressed={value.size === s}
               onClick={() => set({ size: value.size === s ? undefined : s })}
             >
@@ -212,39 +224,55 @@ export function GarmentEditor({
       <details className="more fold">
         <summary>
           <SlidersHorizontal {...ICON} />
-          <span className="fold-label">詳しく</span> <span className="hint">{detailSummary(value)}</span>
+          <span className="fold-label">詳しく</span>{' '}
+          <span className="hint">{detailSummary(value)}</span>
           <ChevronRight className="fold-chevron" {...ICON} />
         </summary>
         <div className="more-body">
           <div className="chips">
             {SEASONS.map((s) => (
-              <button key={s} type="button" className={`chip${value.seasons.includes(s) ? " on" : ""}`} onClick={() => toggleSeason(s)}>
+              <button
+                key={s}
+                type="button"
+                className={`chip${value.seasons.includes(s) ? ' on' : ''}`}
+                onClick={() => toggleSeason(s)}
+              >
                 {SEASON_LABELS[s]}
               </button>
             ))}
           </div>
           <div className="chips">
             {FORMALITIES.map((f) => (
-              <button key={f} type="button" className={`chip${value.formality === f ? " on" : ""}`} onClick={() => set({ formality: f })}>
+              <button
+                key={f}
+                type="button"
+                className={`chip${value.formality === f ? ' on' : ''}`}
+                onClick={() => set({ formality: f })}
+              >
                 {FORMALITY_LABELS[f]}
               </button>
             ))}
           </div>
           <div className="chips">
             {([1, 2, 3] as Warmth[]).map((w) => (
-              <button key={w} type="button" className={`chip${value.warmth === w ? " on" : ""}`} onClick={() => set({ warmth: w })}>
+              <button
+                key={w}
+                type="button"
+                className={`chip${value.warmth === w ? ' on' : ''}`}
+                onClick={() => set({ warmth: w })}
+              >
                 {WARMTH_LABELS[w - 1]}
               </button>
             ))}
           </div>
           {/* 素材は3Dの見え方（光り方・編み目や織り目・しわ）に使う。靴は靴の型で描くので出さない */}
-          {value.category !== "shoes" && (
+          {value.category !== 'shoes' && (
             <>
               <p className="hint">素材（3Dの見え方）</p>
               <div className="chips" aria-label="素材">
                 <button
                   type="button"
-                  className={`chip${value.material ? "" : " on"}`}
+                  className={`chip${value.material ? '' : ' on'}`}
                   aria-pressed={!value.material}
                   onClick={() => set({ material: undefined })}
                 >
@@ -254,7 +282,7 @@ export function GarmentEditor({
                   <button
                     key={f}
                     type="button"
-                    className={`chip${value.material === f ? " on" : ""}`}
+                    className={`chip${value.material === f ? ' on' : ''}`}
                     aria-pressed={value.material === f}
                     onClick={() => set({ material: value.material === f ? undefined : f })}
                   >
@@ -267,7 +295,7 @@ export function GarmentEditor({
           <input
             id="garment-note"
             className="text"
-            value={value.note ?? ""}
+            value={value.note ?? ''}
             placeholder="メモ（任意）"
             onChange={(e) => set({ note: e.target.value || undefined })}
             maxLength={200}

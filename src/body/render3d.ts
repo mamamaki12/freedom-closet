@@ -1,26 +1,19 @@
 // 3Dのマネキンに服を着せた場面を作り、画像にしたり、指で回して見たりする。
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { COLORS } from "../domain/colors";
-import { lookShape, type Neck } from "../domain/look";
-import type { Profile } from "../domain/profile";
-import { isPatterned, type Garment } from "../domain/types";
-import {
-  buildBody,
-  buildGarment,
-  Layers,
-  prepareFigure,
-  THREE,
-  type Paint,
-} from "./model3d";
-import { garmentMatte } from "./cutout";
-import { alignGrid } from "./align";
-import type { SwatchMatch } from "./garments";
-import { loadShoe } from "./shoe";
-import { Sway } from "./sway";
-import { FABRIC_SPECS, fabricOf } from "./fabric";
-import { seedOf } from "./drape";
-import { patternTilt, plainCloth, seamlessTile, softenWrinkles } from "./tile";
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { COLORS } from '../domain/colors';
+import { lookShape, type Neck } from '../domain/look';
+import type { Profile } from '../domain/profile';
+import { isPatterned, type Garment } from '../domain/types';
+import { buildBody, buildGarment, Layers, prepareFigure, THREE, type Paint } from './model3d';
+import { garmentMatte } from './cutout';
+import { alignGrid } from './align';
+import type { SwatchMatch } from './garments';
+import { loadShoe } from './shoe';
+import { Sway } from './sway';
+import { FABRIC_SPECS, fabricOf } from './fabric';
+import { seedOf } from './drape';
+import { patternTilt, plainCloth, seamlessTile, softenWrinkles } from './tile';
 import {
   boxBlur,
   columnSpans,
@@ -33,8 +26,8 @@ import {
   pushPullFill,
   shoulderTop,
   type PhotoKind,
-} from "./photoMask";
-import type { BodyScan } from "./types";
+} from './photoMask';
+import type { BodyScan } from './types';
 
 export type { PhotoKind };
 
@@ -53,7 +46,7 @@ const perRef = (size: [number, number], ref: number): [number, number] => [
 ];
 
 function canvasOf(w: number, h: number) {
-  const c = document.createElement("canvas");
+  const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return c;
@@ -68,15 +61,15 @@ export async function garmentTextures(
   photo: Blob,
   color: string,
   opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck; solid?: boolean } = {},
-): Promise<Omit<Paint, "color">> {
-  const kind = opts.kind ?? "upper";
+): Promise<Omit<Paint, 'color'>> {
+  const kind = opts.kind ?? 'upper';
   const bmp = await createImageBitmap(photo);
   const S = 192;
   const k = Math.min(1, S / Math.max(bmp.width, bmp.height));
   const w = Math.max(8, Math.round(bmp.width * k));
   const h = Math.max(8, Math.round(bmp.height * k));
   const small = canvasOf(w, h);
-  const sctx = small.getContext("2d", { willReadFrequently: true })!;
+  const sctx = small.getContext('2d', { willReadFrequently: true })!;
   sctx.drawImage(bmp, 0, 0, w, h);
   const img = sctx.getImageData(0, 0, w, h);
   let mask: Uint8Array | undefined;
@@ -101,22 +94,22 @@ export async function garmentTextures(
   // 模様が細かく残るように元の写真から切り出し、背景は透明にしてから、まわりの服の色で埋める
   const whole = canvasOf(512, 640);
   const cut = canvasOf(whole.width, whole.height);
-  const cctx = cut.getContext("2d")!;
-  cctx.imageSmoothingQuality = "high";
+  const cctx = cut.getContext('2d')!;
+  cctx.imageSmoothingQuality = 'high';
   cctx.drawImage(bmp, x0 / k, y0 / k, bw / k, bh / k, 0, 0, cut.width, cut.height);
-  const wctx = whole.getContext("2d", { willReadFrequently: true })!;
-  wctx.imageSmoothingQuality = "high";
+  const wctx = whole.getContext('2d', { willReadFrequently: true })!;
+  wctx.imageSmoothingQuality = 'high';
   /** 列ごとの、服が写っている上端と下端（1枚貼る用に、この間を枠の高さいっぱいに伸ばした） */
   let spans: [Float32Array, Float32Array] | undefined;
   if (ok) {
     // 切り抜きのふちには背景が 1 画素ほどまざるので、少し内側で切る
     const edge = erode(mask!, w, h, 1);
     const mc = canvasOf(w, h);
-    const mctx = mc.getContext("2d")!;
+    const mctx = mc.getContext('2d')!;
     const md = mctx.createImageData(w, h);
     for (let i = 0; i < edge.length; i++) md.data[i * 4 + 3] = edge[i] ? 255 : 0;
     mctx.putImageData(md, 0, 0);
-    cctx.globalCompositeOperation = "destination-in";
+    cctx.globalCompositeOperation = 'destination-in';
     cctx.drawImage(mc, x0, y0, bw, bh, 0, 0, cut.width, cut.height);
     // 列ごとに、服が写っている上端〜下端を枠の高さいっぱいに伸ばす。
     // すその丸みやえりのくぼみで空く部分が出ないようにする。
@@ -124,7 +117,7 @@ export async function garmentTextures(
     // 空いたところは、あとでまわりの服の色で埋める
     const [rawTop, bottom] = columnSpans(mask!, w, x0, x1, y0, y1);
     // 上に着る服は、首のところ（えり・ハンガー・えりぐりから見える裏）を肩の線で切る
-    const top = kind === "upper" ? shoulderTop(rawTop, plan.bodyU) : rawTop;
+    const top = kind === 'upper' ? shoulderTop(rawTop, plan.bodyU) : rawTop;
     spans = [top, bottom];
     for (let dx = 0; dx < whole.width; dx++) {
       const X = Math.min(x1, x0 + Math.floor(((dx + 0.5) / whole.width) * bw));
@@ -170,8 +163,8 @@ export async function garmentTextures(
   const swatchOf = (sq: { cx: number; cy: number; side: number }) => {
     const N = 128;
     const c = canvasOf(N, N);
-    const ctx = c.getContext("2d", { willReadFrequently: true })!;
-    ctx.imageSmoothingQuality = "high";
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.imageSmoothingQuality = 'high';
     const draw = (tilt: number, side: number) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, N, N);
@@ -193,7 +186,7 @@ export async function garmentTextures(
     // 無地の生地は、見本に入ったしわや折り目を弱める（敷き詰めると同じしわがくり返して柄に見える）
     if (plainCloth(d, opts.solid)) softenWrinkles(t);
     const out = canvasOf(t.width, t.height);
-    const octx = out.getContext("2d")!;
+    const octx = out.getContext('2d')!;
     const od = octx.createImageData(t.width, t.height);
     od.data.set(t.data);
     octx.putImageData(od, 0, 0);
@@ -219,8 +212,8 @@ export async function garmentTextures(
     const cx = ((plan.bodyU[0] + plan.bodyU[1]) / 2) * W;
     const reach = ((plan.bodyU[1] - plan.bodyU[0]) / 2) * W * 0.36 * depth.width;
     const pat = canvasOf(W, H);
-    const pctx = pat.getContext("2d", { willReadFrequently: true })!;
-    const pattern = pctx.createPattern(swatch.canvas, "repeat");
+    const pctx = pat.getContext('2d', { willReadFrequently: true })!;
+    const pattern = pctx.createPattern(swatch.canvas, 'repeat');
     if (pattern) {
       // 模様1枚の大きさを、写真を枠いっぱいにのばした倍率に合わせる
       const sx = (swatch.size[0] * W) / bw / swatch.canvas.width;
@@ -262,13 +255,16 @@ export async function garmentTextures(
           for (let c = 0; c < 3; c++) mean[c] += pd.data[i + c];
           mean[3]++;
         }
-      const off = Math.hypot(...[0, 1, 2].map((c) => below[c] / Math.max(1, below[3]) - mean[c] / Math.max(1, mean[3])));
+      const off = Math.hypot(
+        ...[0, 1, 2].map((c) => below[c] / Math.max(1, below[3]) - mean[c] / Math.max(1, mean[3])),
+      );
       if (off > 150) seed.fill(0);
       const tags = boxBlur(Float32Array.from(hangingTags(wd, pd, seed, region)), W, H, 2);
       for (let i = 0; i < W * H; i++) {
         const a = Math.max(seed[i], tags[i]);
         if (a <= 0) continue;
-        for (let c = 0; c < 3; c++) wd.data[i * 4 + c] = wd.data[i * 4 + c] * (1 - a) + pd.data[i * 4 + c] * a;
+        for (let c = 0; c < 3; c++)
+          wd.data[i * 4 + c] = wd.data[i * 4 + c] * (1 - a) + pd.data[i * 4 + c] * a;
       }
       wctx.putImageData(wd, 0, 0);
     }
@@ -299,13 +295,21 @@ export async function garmentTextures(
       const y = fa + (fb - fa) * t + (1 - v) * (la + (lb - la) * t);
       const dx = x0 + u * bw - bodySq.cx;
       const dy = y - bodySq.cy;
-      return [swatch.center[0] + (dx * cos + dy * sin) / sw, swatch.center[1] - (dy * cos - dx * sin) / sh];
+      return [
+        swatch.center[0] + (dx * cos + dy * sin) / sw,
+        swatch.center[1] - (dy * cos - dx * sin) / sh,
+      ];
     };
     swatchMatch = {
       at: [(bodySq.cx - x0) / bw, 1 - (bodySq.cy - from) / len],
       tileAt: swatch.center,
       size: [sw / bw, sh / len],
-      grid: alignGrid(wctx.getImageData(0, 0, whole.width, whole.height), swatch.tile, base, plan.bodyU),
+      grid: alignGrid(
+        wctx.getImageData(0, 0, whole.width, whole.height),
+        swatch.tile,
+        base,
+        plan.bodyU,
+      ),
     };
   }
   // 地の色：生地の見本の平均（背景は除く）
@@ -314,9 +318,9 @@ export async function garmentTextures(
       .map((v) =>
         Math.round(Math.min(255, Math.max(0, v)))
           .toString(16)
-          .padStart(2, "0"),
+          .padStart(2, '0'),
       )
-      .join("")}`;
+      .join('')}`;
   const tone = ok && bodySq.mean ? hex(bodySq.mean) : undefined;
   const tex = (c: HTMLCanvasElement) => {
     const t = new THREE.CanvasTexture(c);
@@ -325,7 +329,7 @@ export async function garmentTextures(
     return t;
   };
   return {
-    hemRatio: mask && kind === "upper" ? hemRatio(mask, w, plan.box, plan.bodyU) : undefined,
+    hemRatio: mask && kind === 'upper' ? hemRatio(mask, w, plan.box, plan.bodyU) : undefined,
     whole: tex(whole),
     swatch: tex(swatch.canvas),
     sleeve: sleeve && tex(sleeve.canvas),
@@ -343,7 +347,12 @@ export async function garmentTextures(
  * 基準は、胴（袖を除く範囲）の高さ 30〜55% のうちいちばん細い行（ウエスト）。
  * パンツは、脚を開いて置いた写真だと幅が大きく出るので測らない
  */
-function hemRatio(mask: Uint8Array, w: number, box: [number, number, number, number], bodyU: [number, number]) {
+function hemRatio(
+  mask: Uint8Array,
+  w: number,
+  box: [number, number, number, number],
+  bodyU: [number, number],
+) {
   const [x0, x1, y0, y1] = box;
   const bw = x1 - x0 + 1;
   const bh = y1 - y0 + 1;
@@ -354,11 +363,14 @@ function hemRatio(mask: Uint8Array, w: number, box: [number, number, number, num
   };
   const rows = (fa: number, fb: number, xa: number, xb: number) => {
     const out: number[] = [];
-    for (let y = Math.round(y0 + fa * bh); y <= Math.min(y1, Math.round(y0 + fb * bh)); y++) out.push(row(y, xa, xb));
+    for (let y = Math.round(y0 + fa * bh); y <= Math.min(y1, Math.round(y0 + fb * bh)); y++)
+      out.push(row(y, xa, xb));
     return out;
   };
   const hem = Math.max(...rows(0.85, 0.98, x0, x1));
-  const waist = Math.min(...rows(0.3, 0.55, Math.round(x0 + bodyU[0] * bw), Math.round(x0 + bodyU[1] * bw)));
+  const waist = Math.min(
+    ...rows(0.3, 0.55, Math.round(x0 + bodyU[0] * bw), Math.round(x0 + bodyU[1] * bw)),
+  );
   return waist > 4 ? hem / waist : undefined;
 }
 
@@ -367,7 +379,13 @@ function hemRatio(mask: Uint8Array, w: number, box: [number, number, number, num
  * 1/4 に縮めた明るさを大きくぼかして、まわりの平均との比で直す。
  * wrinkle（0〜1）は、それより細かいしわの陰（数 mm〜数 cm）を弱める割合。まわりとの差が 2 割ほどまでのところだけ
  */
-function evenLight(ctx: CanvasRenderingContext2D, W: number, H: number, strength: number, wrinkle = 0) {
+function evenLight(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  strength: number,
+  wrinkle = 0,
+) {
   const img = ctx.getImageData(0, 0, W, H);
   const d = img.data;
   const q = 4;
@@ -393,7 +411,8 @@ function evenLight(ctx: CanvasRenderingContext2D, W: number, H: number, strength
   let mid: Float32Array | undefined;
   if (wrinkle > 0) {
     const L = new Float32Array(W * H);
-    for (let i = 0; i < W * H; i++) L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    for (let i = 0; i < W * H; i++)
+      L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
     mid = boxBlur(L, W, H, 2);
   }
   for (let y = 0; y < H; y++)
@@ -436,7 +455,7 @@ const COLLAR_DEPTH: Partial<Record<Neck, { center: number; side: number; width: 
   lapel: { center: 0.3, side: 0.06, width: 1.6 },
 };
 
-const paints = new WeakMap<Blob, Promise<Omit<Paint, "color">>>();
+const paints = new WeakMap<Blob, Promise<Omit<Paint, 'color'>>>();
 
 /** 服の写真から模様を作る（同じ写真は覚えておく） */
 function paintFor(g: Garment): Promise<Paint> {
@@ -444,9 +463,9 @@ function paintFor(g: Garment): Promise<Paint> {
   let p = paints.get(g.photo);
   if (!p) {
     const kind: PhotoKind =
-      g.category === "shoes" ? "shoes" : g.category === "bottoms" ? "lower" : "upper";
+      g.category === 'shoes' ? 'shoes' : g.category === 'bottoms' ? 'lower' : 'upper';
     const shape = lookShape(g);
-    const neck = "neck" in shape ? shape.neck : undefined;
+    const neck = 'neck' in shape ? shape.neck : undefined;
     p = garmentTextures(g.photo, color, { kind, neck, solid: !isPatterned(g) }).catch(() => ({}));
     paints.set(g.photo, p);
   }
@@ -463,7 +482,7 @@ function paintFor(g: Garment): Promise<Paint> {
 // ---------- 場面 ----------
 
 /** 重ね着の順（下に着るものから） */
-const ORDER = ["shoes", "bottoms", "onepiece", "tops", "outer"];
+const ORDER = ['shoes', 'bottoms', 'onepiece', 'tops', 'outer'];
 
 /** scale は背の高さ（1で枠いっぱい）。低い人は小さく見える */
 export async function buildScene(
@@ -474,8 +493,8 @@ export async function buildScene(
   opts: { warp?: boolean; shoeModel?: boolean } = {},
 ): Promise<THREE.Scene> {
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight("#ffffff", "#b9ad9f", 0.7));
-  const key = new THREE.DirectionalLight("#ffffff", 1.7);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#b9ad9f', 0.7));
+  const key = new THREE.DirectionalLight('#ffffff', 1.7);
   key.position.set(-1.1, 2.4, 2.2);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -489,7 +508,7 @@ export async function buildScene(
   key.shadow.bias = -0.0005;
   key.shadow.normalBias = 0.01;
   scene.add(key);
-  const rim = new THREE.DirectionalLight("#ffffff", 0.6);
+  const rim = new THREE.DirectionalLight('#ffffff', 0.6);
   rim.position.set(1.5, 1.4, -2);
   scene.add(rim);
 
@@ -504,7 +523,7 @@ export async function buildScene(
   const blob = new THREE.Mesh(
     new THREE.CircleGeometry(0.2, 40),
     new THREE.MeshBasicMaterial({
-      color: "#000000",
+      color: '#000000',
       transparent: true,
       opacity: 0.08,
       depthWrite: false,
@@ -517,21 +536,19 @@ export async function buildScene(
 
   const fig = await prepareFigure(scan, profile, opts);
   const person = new THREE.Group();
-  const shoes = items.find((g) => g.category === "shoes");
+  const shoes = items.find((g) => g.category === 'shoes');
   const shoeShape = shoes && lookShape(shoes);
   // 靴の3Dの型（スニーカー・革靴はスニーカーの型、ブーツはブーツの型）。読み込めないときは足の形から作る
-  if (opts.shoeModel !== false && shoeShape?.kind === "shoes") {
-    if (shoeShape.style === "boots") fig.boot = await loadShoe("boot").catch(() => undefined);
-    else if (shoeShape.style !== "sandals") fig.shoe = await loadShoe().catch(() => undefined);
+  if (opts.shoeModel !== false && shoeShape?.kind === 'shoes') {
+    if (shoeShape.style === 'boots') fig.boot = await loadShoe('boot').catch(() => undefined);
+    else if (shoeShape.style !== 'sandals') fig.shoe = await loadShoe().catch(() => undefined);
   }
   person.add(
     buildBody(fig, {
-      shoes: shoeShape?.kind === "shoes" ? shoeShape.style : undefined,
+      shoes: shoeShape?.kind === 'shoes' ? shoeShape.style : undefined,
     }),
   );
-  const sorted = [...items].sort(
-    (a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category),
-  );
+  const sorted = [...items].sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category));
   // 下に着るものから順に着せ、上に着る服は下の服より外へ出す
   const layers = new Layers(fig.fit.marks.torsoCz);
   const sway = new Sway();
@@ -557,8 +574,8 @@ const envs = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
 
 export function webglAvailable(): boolean {
   try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
   } catch {
     return false;
   }
@@ -607,20 +624,14 @@ export async function snapshot(
   shared.render(scene, camera(width / height, angle));
   return new Promise((resolve, reject) =>
     shared!.domElement.toBlob(
-      (b) =>
-        b
-          ? resolve(URL.createObjectURL(b))
-          : reject(new Error("画像にできませんでした")),
-      "image/png",
+      (b) => (b ? resolve(URL.createObjectURL(b)) : reject(new Error('画像にできませんでした'))),
+      'image/png',
     ),
   );
 }
 
 /** 指で回して見る。止めるときは返した関数を呼ぶ */
-export function mountViewer(
-  canvas: HTMLCanvasElement,
-  scene: THREE.Scene,
-): () => void {
+export function mountViewer(canvas: HTMLCanvasElement, scene: THREE.Scene): () => void {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -641,10 +652,10 @@ export function mountViewer(
   controls.enableDamping = true;
   controls.autoRotate = true;
   controls.autoRotateSpeed = 2.5;
-  controls.addEventListener("start", () => (controls.autoRotate = false));
+  controls.addEventListener('start', () => (controls.autoRotate = false));
   // 服の揺れ：カメラが体のまわりを回るのを、体が逆に回ったとみなして、服のばねを動かす
   const sway = scene.userData.sway as Sway | undefined;
-  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   if (sway && calm) sway.idle = 0;
   let last = performance.now();
   let az = controls.getAzimuthalAngle();
@@ -654,7 +665,8 @@ export function mountViewer(
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     // 自動で回るときは、速くなったり遅くなったりして、服がふわっと揺れるように（動きを減らす設定では一定）
-    if (controls.autoRotate) controls.autoRotateSpeed = calm ? 2.5 : 2.5 * (1 + 0.85 * Math.sin(now / 1000 * 0.9));
+    if (controls.autoRotate)
+      controls.autoRotateSpeed = calm ? 2.5 : 2.5 * (1 + 0.85 * Math.sin((now / 1000) * 0.9));
     const { clientWidth: w, clientHeight: h } = canvas;
     if (
       canvas.width !== Math.round(w * renderer.getPixelRatio()) ||

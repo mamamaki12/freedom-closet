@@ -4,8 +4,8 @@
 //   - 波打ち：すそが動いているあいだ、すその近くが細かく波打つ（止まっているときも、ごく小さく）
 // 頂点ごとの重み（drape.ts の swing 属性）に、このばねの値を掛けて、描くときに形を動かす（model3d.ts の clothShader）。
 // やわらかい素材ほど大きくゆっくり、長く揺れ、硬い素材は小さく早く止まる。
-import * as THREE from "three";
-import type { FabricSpec } from "./fabric";
+import * as THREE from 'three';
+import type { FabricSpec } from './fabric';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -87,7 +87,8 @@ export class Sway {
       // 外へ広がる量は回る速さの2乗に比べて（遠心力）
       const flare = Math.min(MAX_FLARE, 0.0045 * omega * omega * gain);
       for (let k = 0; k < n; k++) {
-        const acc = -s.w0 * s.w0 * (s.th - lag) - 2 * s.zeta * s.w0 * s.thv - this.alpha * 0.1 * gain;
+        const acc =
+          -s.w0 * s.w0 * (s.th - lag) - 2 * s.zeta * s.w0 * s.thv - this.alpha * 0.1 * gain;
         s.thv += acc * h;
         s.th = clamp(s.th + s.thv * h, -MAX_TWIST, MAX_TWIST);
         const facc = -s.w0 * s.w0 * (s.fl - flare) - 2 * s.zeta * s.w0 * s.flv;
@@ -95,7 +96,10 @@ export class Sway {
         s.fl = clamp(s.fl + s.flv * h, -MAX_FLARE * 0.2, MAX_FLARE);
       }
       // 波打ちは、すそが動く速さに合わせて、ゆっくり増えて減る
-      const want = Math.min(0.004, Math.abs(s.thv) * 0.004 * (0.5 + s.soft) + this.idle * 0.0006 * (0.4 + s.soft));
+      const want = Math.min(
+        0.004,
+        Math.abs(s.thv) * 0.004 * (0.5 + s.soft) + this.idle * 0.0006 * (0.4 + s.soft),
+      );
       s.rip += (want - s.rip) * Math.min(1, dt * 4);
       s.u.value.set(s.th, s.fl, s.rip, this.time);
     }
@@ -103,6 +107,8 @@ export class Sway {
 
   /** 揺れが止まっているか（止まっていれば描き直さなくてよい） */
   get settled(): boolean {
-    return this.springs.every((s) => Math.abs(s.th) < 1e-4 && Math.abs(s.thv) < 1e-3 && Math.abs(s.fl) < 1e-5);
+    return this.springs.every(
+      (s) => Math.abs(s.th) < 1e-4 && Math.abs(s.thv) < 1e-3 && Math.abs(s.fl) < 1e-5,
+    );
   }
 }

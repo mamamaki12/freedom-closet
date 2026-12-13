@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { FABRIC_SPECS } from "../src/body/fabric";
-import { Sway } from "../src/body/sway";
+import { describe, expect, it } from 'vitest';
+import { FABRIC_SPECS } from '../src/body/fabric';
+import { Sway } from '../src/body/sway';
 
 /** 一定の速さで t 秒回してから止め、止めてから s 秒すすめる */
 function spin(sway: Sway, omega: number, t: number, s: number) {
@@ -9,8 +9,8 @@ function spin(sway: Sway, omega: number, t: number, s: number) {
   for (let k = 0; k < s / dt; k++) sway.step(dt, 0);
 }
 
-describe("服の揺れ（sway）", () => {
-  it("回すと、すそが遅れてひねれ、止めてしばらくすると元に戻る", () => {
+describe('服の揺れ（sway）', () => {
+  it('回すと、すそが遅れてひねれ、止めてしばらくすると元に戻る', () => {
     const sway = new Sway();
     sway.idle = 0;
     sway.add(FABRIC_SPECS.silky);
@@ -26,7 +26,7 @@ describe("服の揺れ（sway）", () => {
     expect(sway.settled).toBe(true);
   });
 
-  it("やわらかい布ほど大きく揺れる", () => {
+  it('やわらかい布ほど大きく揺れる', () => {
     const sway = new Sway();
     sway.idle = 0;
     sway.add(FABRIC_SPECS.silky);
@@ -35,7 +35,7 @@ describe("服の揺れ（sway）", () => {
     expect(Math.abs(sway.state(0).twist)).toBeGreaterThan(Math.abs(sway.state(1).twist));
   });
 
-  it("どんなに速く回しても、ひねれ・広がりは上限をこえない", () => {
+  it('どんなに速く回しても、ひねれ・広がりは上限をこえない', () => {
     const sway = new Sway();
     sway.add(FABRIC_SPECS.silky);
     spin(sway, 40, 1, 0);

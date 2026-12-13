@@ -1,8 +1,8 @@
 // 自動判定と、本人が直したあとの値の記録。検証計画の「種類・色の認識精度」を測るため。
 // 写真は残さず、判定結果と最終的な値だけを残す。
-import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { AIProviderId } from "../ai/types";
-import type { Category, ColorName } from "../domain/types";
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { AIProviderId } from '../ai/types';
+import type { Category, ColorName } from '../domain/types';
 
 export interface AnalysisRecord {
   /** 登録した服のID（あとから直したときに記録を更新するため） */
@@ -11,7 +11,12 @@ export interface AnalysisRecord {
   provider: AIProviderId;
   /** 判定にかかった時間（ミリ秒）。初回はモデルの読み込みを含む */
   elapsedMs: number;
-  predicted: { category: Category | null; subType: string | null; color: ColorName; confidence: number };
+  predicted: {
+    category: Category | null;
+    subType: string | null;
+    color: ColorName;
+    confidence: number;
+  };
   final: { category: Category; subType: string; color: ColorName };
 }
 
@@ -21,31 +26,31 @@ interface LogDB extends DBSchema {
 
 let dbPromise: Promise<IDBPDatabase<LogDB>> | null = null;
 function db() {
-  dbPromise ??= openDB<LogDB>("freedom-closet-verify", 1, {
+  dbPromise ??= openDB<LogDB>('freedom-closet-verify', 1, {
     upgrade(d) {
-      d.createObjectStore("records", { keyPath: "id" });
+      d.createObjectStore('records', { keyPath: 'id' });
     },
   });
   return dbPromise;
 }
 
 export async function addRecord(r: AnalysisRecord): Promise<void> {
-  await (await db()).put("records", r);
+  await (await db()).put('records', r);
 }
 
 /** 本人があとから直した値を記録に反映する。記録がなければ何もしない */
-export async function updateFinal(id: string, final: AnalysisRecord["final"]): Promise<void> {
+export async function updateFinal(id: string, final: AnalysisRecord['final']): Promise<void> {
   const d = await db();
-  const r = await d.get("records", id);
-  if (r) await d.put("records", { ...r, final });
+  const r = await d.get('records', id);
+  if (r) await d.put('records', { ...r, final });
 }
 
 export async function listRecords(): Promise<AnalysisRecord[]> {
-  return (await (await db()).getAll("records")).sort((a, b) => a.at - b.at);
+  return (await (await db()).getAll('records')).sort((a, b) => a.at - b.at);
 }
 
 export async function clearRecords(): Promise<void> {
-  await (await db()).clear("records");
+  await (await db()).clear('records');
 }
 
 export interface AccuracySummary {
@@ -82,19 +87,19 @@ export function summarize(records: AnalysisRecord[]): AccuracySummary[] {
 /** 表計算ソフトで見られるようにCSVにする */
 export function toCsv(records: AnalysisRecord[]): string {
   const head = [
-    "日時",
-    "AI",
-    "時間ms",
-    "判定_種類",
-    "判定_名前",
-    "判定_色",
-    "確からしさ",
-    "正解_種類",
-    "正解_名前",
-    "正解_色",
+    '日時',
+    'AI',
+    '時間ms',
+    '判定_種類',
+    '判定_名前',
+    '判定_色',
+    '確からしさ',
+    '正解_種類',
+    '正解_名前',
+    '正解_色',
   ];
   const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? "" : String(v);
+    const s = v === null || v === undefined ? '' : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const rows = records.map((r) =>
@@ -111,7 +116,7 @@ export function toCsv(records: AnalysisRecord[]): string {
       r.final.color,
     ]
       .map(esc)
-      .join(","),
+      .join(','),
   );
-  return [head.join(","), ...rows].join("\n");
+  return [head.join(','), ...rows].join('\n');
 }
