@@ -21,6 +21,8 @@ interface Item {
     subType: string;
     color: Garment['color'];
     photo: string;
+    /** 柄（省略は無地。無地のときだけ、写真のシワの濃淡を強めにならす） */
+    pattern?: Garment['pattern'];
   }[];
   angle?: number;
   /** 体型への変形をする（写真から作った体型のつもりで）。省略すると身長・体重だけの標準体型 */
@@ -64,6 +66,7 @@ async function garments(items: Item['items'] = []): Promise<Garment[]> {
       category: it.category,
       subType: it.subType,
       color: it.color,
+      pattern: it.pattern,
       seasons: [],
       formality: 2,
       warmth: 2,

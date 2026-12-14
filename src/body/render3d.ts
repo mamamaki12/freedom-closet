@@ -4,13 +4,14 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { COLORS } from '../domain/colors';
 import { lookShape, type Neck } from '../domain/look';
 import type { Profile } from '../domain/profile';
-import type { Garment } from '../domain/types';
+import { isPatterned, type Garment } from '../domain/types';
 import { buildBody, buildGarment, Layers, prepareFigure, THREE, type Paint } from './model3d';
 import { garmentMatte } from './cutout';
 import { alignGrid } from './align';
 import type { SwatchMatch } from './garments';
 import { loadShoe } from './shoe';
 import { patternTilt, plainCloth, seamlessTile, softenWrinkles } from './tile';
+import { flattenShading, SWATCH_PASSES } from './unwrinkle';
 import {
   boxBlur,
   columnSpans,
@@ -37,6 +38,13 @@ function plausible(mask: Uint8Array, w: number, h: number): boolean {
   return c > w * h * 0.12 && c < w * h * 0.97;
 }
 
+/**
+ * シワの濃淡をならすときの、シワとみなす明るさの差の幅にかける倍率。
+ * 無地の服は柄を守る必要がないので広く、柄のある服は、うすいプリントやボーダーのふちを残すため狭くする
+ */
+const SOLID_SHADING_RANGE = 1.5;
+const PATTERNED_SHADING_RANGE = 0.5;
+
 const perRef = (size: [number, number], ref: number): [number, number] => [
   size[0] / ref,
   size[1] / ref,
@@ -57,9 +65,10 @@ function canvasOf(w: number, h: number) {
 export async function garmentTextures(
   photo: Blob,
   color: string,
-  opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck } = {},
+  opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck; solid?: boolean } = {},
 ): Promise<Omit<Paint, 'color'>> {
   const kind = opts.kind ?? 'upper';
+  const shadingRange = opts.solid ? SOLID_SHADING_RANGE : PATTERNED_SHADING_RANGE;
   const bmp = await createImageBitmap(photo);
   const S = 192;
   const k = Math.min(1, S / Math.max(bmp.width, bmp.height));
@@ -130,6 +139,10 @@ export async function garmentTextures(
     // ふちの半透明のところは背景の色がまざっているので、透明にしてから埋める（服のまわりに白いふちが出ないように）
     const data = wctx.getImageData(0, 0, whole.width, whole.height);
     for (let i = 3; i < data.data.length; i += 4) data.data[i] = data.data[i] >= 240 ? 255 : 0;
+    // 床に置いた写真のシワ・折り目の濃淡をならす（着たときは違う形のシワになるので、写真のものは残さない）
+    const onCloth = new Uint8Array(whole.width * whole.height);
+    for (let i = 0; i < onCloth.length; i++) onCloth[i] = data.data[i * 4 + 3] ? 1 : 0;
+    flattenShading(data.data, whole.width, whole.height, onCloth, { range: shadingRange });
     pushPullFill(data.data, whole.width, whole.height);
     wctx.putImageData(data, 0, 0);
   } else {
@@ -173,6 +186,11 @@ export async function garmentTextures(
     const side = sq.side / (Math.abs(Math.cos(tilt)) + Math.abs(Math.sin(tilt)));
     if (tilt !== 0) draw(tilt, side);
     const d = ctx.getImageData(0, 0, N, N);
+    // 見本に写ったシワ・折り目の濃淡もならしてから、光のむらをならす
+    flattenShading(d.data, N, N, new Uint8Array(N * N).fill(1), {
+      passes: SWATCH_PASSES,
+      range: shadingRange,
+    });
     flattenLight(d.data, N, 18);
     const t = seamlessTile(d);
     // 無地の生地は、見本に入ったしわや折り目を弱める（敷き詰めると同じしわがくり返して柄に見える）
@@ -333,7 +351,7 @@ function paintFor(g: Garment): Promise<Paint> {
       g.category === 'shoes' ? 'shoes' : g.category === 'bottoms' ? 'lower' : 'upper';
     const shape = lookShape(g);
     const neck = 'neck' in shape ? shape.neck : undefined;
-    p = garmentTextures(g.photo, color, { kind, neck }).catch(() => ({}));
+    p = garmentTextures(g.photo, color, { kind, neck, solid: !isPatterned(g) }).catch(() => ({}));
     paints.set(g.photo, p);
   }
   return p.then((t) => ({ ...t, color }));

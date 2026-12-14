@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import { flattenShading } from '../src/body/unwrinkle';
+
+const W = 160;
+const H = 200;
+
+/** 乱数（毎回同じ値になるように） */
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/** 無地の布（色 base）に、シワの濃淡 shade(x, y)（倍率）と、細かいざらつきを重ねた RGBA */
+function cloth(
+  base: [number, number, number],
+  shade: (x: number, y: number) => number,
+  grain = 0,
+  print?: (x: number, y: number) => [number, number, number] | undefined,
+) {
+  const rand = rng(7);
+  const px = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const color = print?.(x, y) ?? base;
+      // 倍率は明るさ（見た目）にかける。ざらつきは ±grain の倍率
+      const k = shade(x, y) * (1 + (rand() - 0.5) * 2 * grain);
+      for (let c = 0; c < 3; c++) px[i + c] = Math.min(255, color[c] * k);
+      px[i + 3] = 255;
+    }
+  return px;
+}
+
+const luma = (px: Uint8ClampedArray, i: number) =>
+  0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+
+/** 範囲 [x0,x1)×[y0,y1) の明るさの標準偏差 */
+function spread(px: Uint8ClampedArray, x0: number, x1: number, y0: number, y1: number) {
+  let s = 0;
+  let s2 = 0;
+  let n = 0;
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const v = luma(px, y * W + x);
+      s += v;
+      s2 += v * v;
+      n++;
+    }
+  const m = s / n;
+  return Math.sqrt(Math.max(0, s2 / n - m * m));
+}
+
+const all = () => new Uint8Array(W * H).fill(1);
+
+/** 床に置いたときの折り目とシワ：斜めの太い折り目（影）＋細い線のシワ */
+const wrinkled = (x: number, y: number) => {
+  const fold = Math.exp(-(((x - y * 0.5 - 40) / 7) ** 2)); // 斜めの折り目の影
+  const crease = Math.exp(-(((x + y * 0.3 - 110) / 1.5) ** 2)); // 細いシワの線
+  const wave = 1 + 0.12 * Math.sin(x / 9 + y / 14); // ゆるいうねり
+  return wave * (1 - 0.4 * fold - 0.3 * crease);
+};
+
+describe('flattenShading（床置き写真のシワ・折り目の濃淡をならす）', () => {
+  it('無地の布のシワ・折り目の濃淡が大きく減る', () => {
+    const px = cloth([200, 120, 120], wrinkled);
+    const before = spread(px, 10, W - 10, 10, H - 10);
+    flattenShading(px, W, H, all(), { range: 1.5 });
+    const after = spread(px, 10, W - 10, 10, H - 10);
+    expect(before).toBeGreaterThan(12);
+    expect(after).toBeLessThan(before * 0.4);
+  });
+
+  it('色の比（色み）は変えない', () => {
+    const px = cloth([200, 120, 60], wrinkled);
+    flattenShading(px, W, H, all(), { range: 1.5 });
+    for (const [x, y] of [
+      [20, 20],
+      [80, 100],
+      [140, 180],
+    ]) {
+      const i = (y * W + x) * 4;
+      // もとの色 (200,120,60) の比 5:3:1.5 が保たれる
+      expect(px[i] / px[i + 1]).toBeCloseTo(200 / 120, 1);
+      expect(px[i + 1] / px[i + 2]).toBeCloseTo(2, 0);
+    }
+  });
+
+  it('プリントの色・明るさの差は残る（シワと間違えて消さない）', () => {
+    // 白っぽい布の中ほどに、黒いプリント
+    const print = (x: number, y: number): [number, number, number] | undefined =>
+      x > 50 && x < 110 && y > 60 && y < 120 ? [20, 20, 25] : undefined;
+    const px = cloth([210, 205, 200], wrinkled, 0, print);
+    flattenShading(px, W, H, all(), { range: 0.5 });
+    const inside = spread(px, 55, 105, 65, 115); // プリントの中（暗いまま、ほぼ一定）
+    const onPrint = luma(px, 90 * W + 80);
+    const onCloth = luma(px, 30 * W + 20);
+    expect(inside).toBeLessThan(15);
+    expect(onCloth - onPrint).toBeGreaterThan(110);
+  });
+
+  it('明るさが同じでも色が違うプリント（色柄）は残る', () => {
+    // 灰色の布に、明るさがほぼ同じ緑の円
+    const print = (x: number, y: number): [number, number, number] | undefined =>
+      (x - 80) ** 2 + (y - 100) ** 2 < 30 ** 2 ? [60, 170, 70] : undefined;
+    const px = cloth([120, 120, 120], wrinkled, 0, print);
+    flattenShading(px, W, H, all(), { range: 1.5 });
+    const i = (100 * W + 80) * 4;
+    const o = (30 * W + 20) * 4;
+    expect(px[i + 1] - px[i]).toBeGreaterThan(70); // 緑の円
+    expect(Math.abs(px[o + 1] - px[o])).toBeLessThan(10); // まわりは灰色のまま
+  });
+
+  it('細かい織り目・ざらつきは残す', () => {
+    const px = cloth([150, 150, 150], wrinkled, 0.1);
+    // ざらつきだけの標準偏差を、となり同士の差で測る
+    const grain = (p: Uint8ClampedArray) => {
+      let s = 0;
+      let n = 0;
+      for (let y = 20; y < H - 20; y++)
+        for (let x = 20; x < W - 20; x++) {
+          const d = luma(p, y * W + x) - luma(p, y * W + x + 1);
+          s += d * d;
+          n++;
+        }
+      return Math.sqrt(s / n);
+    };
+    const before = grain(px);
+    flattenShading(px, W, H, all(), { range: 1.5 });
+    expect(grain(px)).toBeGreaterThan(before * 0.6);
+  });
+
+  it('服でない部分（valid が 0）は変えず、背景の色も服に混ぜない', () => {
+    const px = cloth([180, 90, 90], () => 1);
+    const valid = all();
+    // 左の 40 列は背景（まっ白）
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < 40; x++) {
+        valid[y * W + x] = 0;
+        const i = (y * W + x) * 4;
+        px[i] = px[i + 1] = px[i + 2] = 255;
+      }
+    flattenShading(px, W, H, valid, { range: 1.5 });
+    expect(px[(50 * W + 10) * 4]).toBe(255); // 背景はそのまま
+    // 服のふち（背景のすぐ隣）の色は、もとの布の色のまま
+    const i = (50 * W + 42) * 4;
+    expect(Math.abs(px[i] - 180)).toBeLessThan(4);
+    expect(Math.abs(px[i + 1] - 90)).toBeLessThan(4);
+  });
+
+  it('strength が 0 なら何も変えない', () => {
+    const px = cloth([200, 120, 120], wrinkled);
+    const copy = Uint8ClampedArray.from(px);
+    flattenShading(px, W, H, all(), { strength: 0 });
+    expect(px).toEqual(copy);
+  });
+
+  it('シワのない写真はほとんど変わらない', () => {
+    const px = cloth([90, 140, 200], () => 1, 0.03);
+    const copy = Uint8ClampedArray.from(px);
+    flattenShading(px, W, H, all());
+    let diff = 0;
+    for (let i = 0; i < px.length; i++) diff += Math.abs(px[i] - copy[i]);
+    expect(diff / px.length).toBeLessThan(2);
+  });
+  it('服の部分がまったく無い・とても小さい画像でも壊れず、透明度は変えない', () => {
+    const px = cloth([200, 120, 120], wrinkled);
+    const copy = Uint8ClampedArray.from(px);
+    flattenShading(px, W, H, new Uint8Array(W * H), { range: 1.5 });
+    expect(px).toEqual(copy);
+    const tiny = new Uint8ClampedArray(3 * 3 * 4).fill(128);
+    flattenShading(tiny, 3, 3, new Uint8Array(9).fill(1));
+    for (let i = 0; i < 9; i++) expect(tiny[i * 4 + 3]).toBe(128);
+  });
+});
