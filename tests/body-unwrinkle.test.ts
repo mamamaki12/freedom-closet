@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flattenShading } from '../src/body/unwrinkle';
+import { flattenShading, pullToBase } from '../src/body/unwrinkle';
 
 const W = 160;
 const H = 200;
@@ -173,5 +173,84 @@ describe('flattenShading（床置き写真のシワ・折り目の濃淡をな�
     const tiny = new Uint8ClampedArray(3 * 3 * 4).fill(128);
     flattenShading(tiny, 3, 3, new Uint8Array(9).fill(1));
     for (let i = 0; i < 9; i++) expect(tiny[i * 4 + 3]).toBe(128);
+  });
+});
+
+describe('pullToBase（無地の服：残ったシワ・影を地の色へ寄せる）', () => {
+  /** 床に置いた写真のように、濃淡と色みの両方にむらがある無地の布 */
+  const messy = (x: number, y: number) => {
+    const wave = 1 + 0.25 * Math.sin(x / 11 + y / 17); // 大きなうねり・影
+    const crease = Math.exp(-(((x + y * 0.4 - 70) / 1.6) ** 2)); // 細い折り目の線
+    const hem = y > H * 0.8 ? 0.6 : 1; // すそが暗い（影）
+    return wave * hem * (1 - 0.35 * crease);
+  };
+
+  it('シワ・影の濃淡が、ほとんど消える', () => {
+    const px = cloth([190, 120, 110], messy);
+    const before = spread(px, 10, W - 10, 10, H - 10);
+    pullToBase(px, W, H, all(), { scale: 2 });
+    const after = spread(px, 10, W - 10, 10, H - 10);
+    expect(before).toBeGreaterThan(15);
+    expect(after).toBeLessThan(before * 0.3);
+  });
+
+  it('地の色（中央値）は変わらない', () => {
+    const px = cloth([190, 120, 110], messy);
+    pullToBase(px, W, H, all(), { scale: 2 });
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    for (let i = 0; i < W * H; i++) {
+      r += px[i * 4];
+      g += px[i * 4 + 1];
+      b += px[i * 4 + 2];
+    }
+    // 赤:緑:青 の比が、もとの布（190:120:110）から大きくずれない
+    expect(r / g).toBeGreaterThan((190 / 120) * 0.9);
+    expect(r / g).toBeLessThan((190 / 120) * 1.1);
+    expect(b / g).toBeGreaterThan((110 / 120) * 0.9);
+    expect(b / g).toBeLessThan((110 / 120) * 1.1);
+  });
+
+  it('ロゴ・切り替えのように地の色と大きく違うところは残る', () => {
+    const logo = (x: number, y: number): [number, number, number] | undefined =>
+      x >= 60 && x < 100 && y >= 60 && y < 90 ? [30, 160, 40] : undefined;
+    const px = cloth([190, 120, 110], messy, 0, logo);
+    const i = (85 * W + 80) * 4;
+    const g0 = px[i + 1];
+    pullToBase(px, W, H, all(), { scale: 2 });
+    // 緑のロゴの中心は、緑のまま（緑 > 赤）
+    expect(px[i + 1]).toBeGreaterThan(px[i] + 30);
+    expect(px[i + 1]).toBeGreaterThan(g0 * 0.7);
+  });
+
+  it('とても暗い印（首の中・濃い刺しゅう）は、影として明るくしない', () => {
+    const dark = (x: number, y: number): [number, number, number] | undefined =>
+      x >= 60 && x < 100 && y >= 60 && y < 90 ? [12, 8, 8] : undefined;
+    const px = cloth([190, 120, 110], messy, 0, dark);
+    pullToBase(px, W, H, all(), { scale: 2 });
+    expect(luma(px, 75 * W + 80)).toBeLessThan(60);
+  });
+
+  it('服でない画素（valid が 0）は変えない', () => {
+    const px = cloth([190, 120, 110], messy);
+    const valid = all();
+    for (let x = 0; x < 20; x++) valid[50 * W + x] = 0;
+    const before = Array.from(px.slice((50 * W + 5) * 4, (50 * W + 5) * 4 + 4));
+    pullToBase(px, W, H, valid, { scale: 2 });
+    expect(Array.from(px.slice((50 * W + 5) * 4, (50 * W + 5) * 4 + 4))).toEqual(before);
+  });
+
+  it('strength 0 のときは何も変えない・ごく小さい／空の絵でも落ちない', () => {
+    const px = cloth([190, 120, 110], messy);
+    const copy = new Uint8ClampedArray(px);
+    pullToBase(px, W, H, all(), { strength: 0 });
+    expect(px).toEqual(copy);
+    expect(() =>
+      pullToBase(new Uint8ClampedArray(3 * 3 * 4), 3, 3, new Uint8Array(9).fill(1)),
+    ).not.toThrow();
+    expect(() =>
+      pullToBase(new Uint8ClampedArray(W * H * 4), W, H, new Uint8Array(W * H)),
+    ).not.toThrow();
   });
 });

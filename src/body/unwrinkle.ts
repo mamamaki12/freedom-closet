@@ -207,3 +207,160 @@ export function flattenShading(
   for (const pass of opts.passes ?? WHOLE_PASSES)
     smoothPass(px, w, h, valid, pass, strength, range);
 }
+
+export interface BaseOptions {
+  /** 地の色へ寄せる割合（0〜1） */
+  strength?: number;
+  /** 縮める倍率（この大きさより細かい織り目は残る） */
+  scale?: number;
+  /** くり返す回数（1回ごとに、地の色に近いところほど強く寄る。既定 2） */
+  passes?: number;
+  /** 明るさ（対数）が地からこれだけ離れたところまでを、シワ・影として地の色へ寄せる目安 */
+  lumTol?: number;
+  /** 色みがこれだけ離れたところまでを、シワ・ハイライトとして地の色へ寄せる目安 */
+  chromaTol?: number;
+}
+
+/** 中央値（a は書き換える） */
+function median(a: Float32Array, n: number): number {
+  const s = a.subarray(0, n).sort();
+  return n > 0 ? s[n >> 1] : 0;
+}
+
+/**
+ * 無地の服：写真に残った大きな影・シワ・ハイライトを、服の地の色（中央値）へ寄せて消す（px を書き換える）。
+ * 無地の服には「柄」がないので、地の色と近い明るさ・色みのところは、すべて地の色の濃淡として扱う。
+ * 地の色から大きく離れたところ（ロゴ・ポケット・切り替え・首の中の暗いところ）は、寄せない。
+ * 細かい織り目は残す（寄せるのは縮めた絵の差だけ）
+ */
+export function pullToBase(
+  px: Uint8ClampedArray,
+  w: number,
+  h: number,
+  valid: Uint8Array,
+  opts: BaseOptions = {},
+): void {
+  for (let i = 0; i < (opts.passes ?? 2); i++) pullOnce(px, w, h, valid, opts);
+}
+
+function pullOnce(
+  px: Uint8ClampedArray,
+  w: number,
+  h: number,
+  valid: Uint8Array,
+  opts: BaseOptions,
+): void {
+  const strength = clamp(opts.strength ?? 0.9, 0, 1);
+  if (strength <= 0) return;
+  const f = opts.scale ?? 4;
+  const tY = opts.lumTol ?? 0.9;
+  const tC = opts.chromaTol ?? 0.15;
+  const sw = Math.max(2, Math.ceil(w / f));
+  const sh = Math.max(2, Math.ceil(h / f));
+  const n = sw * sh;
+  const cnt = new Float32Array(n);
+  const sr = new Float32Array(n);
+  const sg = new Float32Array(n);
+  const sb = new Float32Array(n);
+  for (let y = 0; y < h; y++) {
+    const row = Math.min(sh - 1, Math.floor(y / f)) * sw;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!valid[i]) continue;
+      const o = row + Math.min(sw - 1, Math.floor(x / f));
+      cnt[o]++;
+      sr[o] += toLinear[px[i * 4]];
+      sg[o] += toLinear[px[i * 4 + 1]];
+      sb[o] += toLinear[px[i * 4 + 2]];
+    }
+  }
+  const ok = new Uint8Array(n);
+  const Y = new Float32Array(n);
+  const Ca = new Float32Array(n);
+  const Cb = new Float32Array(n);
+  let m = 0;
+  for (let o = 0; o < n; o++) {
+    if (cnt[o] < f * f * 0.4) continue;
+    ok[o] = 1;
+    m++;
+    const r = sr[o] / cnt[o];
+    const g = sg[o] / cnt[o];
+    const b = sb[o] / cnt[o];
+    Y[o] = Math.log(0.2126 * r + 0.7152 * g + 0.0722 * b + 0.01);
+    const t = r + g + b + 0.02;
+    Ca[o] = (r - g) / t;
+    Cb[o] = (b - g) / t;
+  }
+  if (m < 4) return;
+  // ---- 地の色：服の部分の中央値
+  const tmp = new Float32Array(m);
+  const med = (src: Float32Array) => {
+    let k = 0;
+    for (let o = 0; o < n; o++) if (ok[o]) tmp[k++] = src[o];
+    return median(tmp, k);
+  };
+  const Y0 = med(Y);
+  const A0 = med(Ca);
+  const B0 = med(Cb);
+  // ---- 地の色に近いところほど強く寄せる（近いほど 1、離れると急に 0）
+  const gY = new Float32Array(n);
+  const gA = new Float32Array(n);
+  const gB = new Float32Array(n);
+  for (let o = 0; o < n; o++) {
+    if (!ok[o]) continue;
+    const dy = (Y[o] - Y0) / tY;
+    const ca = Ca[o] - A0;
+    const cb = Cb[o] - B0;
+    const dc = Math.sqrt(ca * ca + cb * cb) / tC;
+    const b = strength / ((1 + dy ** 4) * (1 + dc ** 4));
+    gY[o] = (Y0 - Y[o]) * b;
+    gA[o] = (A0 - Ca[o]) * b;
+    gB[o] = (B0 - Cb[o]) * b;
+  }
+  // ---- 元の大きさへなめらかに戻して、画素ごとに掛ける・ずらす
+  for (let y = 0; y < h; y++) {
+    const fy = clamp((y + 0.5) / f - 0.5, 0, sh - 1);
+    const ya = Math.floor(fy);
+    const yb = Math.min(sh - 1, ya + 1);
+    const ty = fy - ya;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!valid[i]) continue;
+      const fx = clamp((x + 0.5) / f - 0.5, 0, sw - 1);
+      const xa = Math.floor(fx);
+      const xb = Math.min(sw - 1, xa + 1);
+      const tx = fx - xa;
+      const pa = ya * sw + xa;
+      const pb = ya * sw + xb;
+      const pc = yb * sw + xa;
+      const pd = yb * sw + xb;
+      const wa = (1 - tx) * (1 - ty) * ok[pa];
+      const wb = tx * (1 - ty) * ok[pb];
+      const wc = (1 - tx) * ty * ok[pc];
+      const wd = tx * ty * ok[pd];
+      const ws = wa + wb + wc + wd;
+      if (ws <= 0) continue;
+      const iw = 1 / ws;
+      const dY = (wa * gY[pa] + wb * gY[pb] + wc * gY[pc] + wd * gY[pd]) * iw;
+      const dA = (wa * gA[pa] + wb * gA[pb] + wc * gA[pc] + wd * gA[pd]) * iw;
+      const dB = (wa * gB[pa] + wb * gB[pb] + wc * gB[pc] + wd * gB[pd]) * iw;
+      const j = i * 4;
+      const r = toLinear[px[j]];
+      const g = toLinear[px[j + 1]];
+      const b = toLinear[px[j + 2]];
+      // 色みをずらしてから、明るさを（元の明るさ × 倍率）に合わせる
+      const t = r + g + b + 0.02;
+      const a = (r - g) / t + dA;
+      const c = (b - g) / t + dB;
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const gg = (t * (1 - a - c)) / 3;
+      const rr = gg + a * t;
+      const bb = gg + c * t;
+      const l2 = 0.2126 * rr + 0.7152 * gg + 0.0722 * bb;
+      const k = l2 > 1e-5 ? ((lum + 0.01) * Math.exp(dY) - 0.01) / l2 : 1;
+      px[j] = fromLinear(Math.max(0, rr) * k);
+      px[j + 1] = fromLinear(Math.max(0, gg) * k);
+      px[j + 2] = fromLinear(Math.max(0, bb) * k);
+    }
+  }
+}

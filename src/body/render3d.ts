@@ -11,7 +11,7 @@ import { alignGrid } from './align';
 import type { SwatchMatch } from './garments';
 import { loadShoe } from './shoe';
 import { patternTilt, plainCloth, seamlessTile, softenWrinkles } from './tile';
-import { flattenShading, SWATCH_PASSES } from './unwrinkle';
+import { flattenShading, pullToBase, SWATCH_PASSES } from './unwrinkle';
 import {
   boxBlur,
   columnSpans,
@@ -143,6 +143,8 @@ export async function garmentTextures(
     const onCloth = new Uint8Array(whole.width * whole.height);
     for (let i = 0; i < onCloth.length; i++) onCloth[i] = data.data[i * 4 + 3] ? 1 : 0;
     flattenShading(data.data, whole.width, whole.height, onCloth, { range: shadingRange });
+    // 無地の服には柄がないので、残った大きな影・シワ・ハイライトは、地の色の濃淡として地の色へ寄せる
+    if (opts.solid) pullToBase(data.data, whole.width, whole.height, onCloth, { scale: 2 });
     pushPullFill(data.data, whole.width, whole.height);
     wctx.putImageData(data, 0, 0);
   } else {
@@ -181,7 +183,8 @@ export async function garmentTextures(
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
     draw(0, sq.side);
-    const tilt = patternTilt(ctx.getImageData(0, 0, N, N));
+    // 無地の服は、傾きを直す縞も柄もない（シワの筋を縞と見まちがえないように、探さない）
+    const tilt = opts.solid ? 0 : patternTilt(ctx.getImageData(0, 0, N, N));
     // 傾けて取る四角は、もとの四角の中に収まる大きさにする（まわりの背景や別の柄が入らないように）
     const side = sq.side / (Math.abs(Math.cos(tilt)) + Math.abs(Math.sin(tilt)));
     if (tilt !== 0) draw(tilt, side);
@@ -191,6 +194,7 @@ export async function garmentTextures(
       passes: SWATCH_PASSES,
       range: shadingRange,
     });
+    if (opts.solid) pullToBase(d.data, N, N, new Uint8Array(N * N).fill(1), { scale: 1 });
     flattenLight(d.data, N, 18);
     const t = seamlessTile(d);
     // 無地の生地は、見本に入ったしわや折り目を弱める（敷き詰めると同じしわがくり返して柄に見える）
