@@ -95,7 +95,7 @@ describe('人体モデル', () => {
       { heightCm: 158, weightKg: 55, fit: 'womens' as const },
     ]) {
       const m = fitHuman(h, defaultScan(profile), profile, { warp: false }).marks;
-      // 股から胸まで、5mm ごとに測る。軸がぶれると、まっすぐ垂らした布が前後にゆれて、横に段ができる
+      // 股から胸まで、身長の 0.5%（約 8mm）ごとに測る。軸がぶれると、まっすぐ垂らした布が前後にゆれて、横に段ができる
       const cz = (y: number) => m.torsoCz(y);
       let step = 0;
       let bend = 0;
@@ -103,7 +103,7 @@ describe('人体モデル', () => {
         step = Math.max(step, Math.abs(cz(y + 0.005) - cz(y)));
         bend = Math.max(bend, Math.abs(cz(y + 0.005) - 2 * cz(y) + cz(y - 0.005)));
       }
-      // ならす前は、1 段で 2.7〜3.6mm 動き、折れ曲がりは 2〜5mm だった
+      // 身長＝1。ならす前は、1 段で 0.0027〜0.0036（約 5〜6mm）動き、折れ曲がりは 0.002〜0.005 だった
       expect(step).toBeLessThan(0.0016);
       expect(bend).toBeLessThan(0.001);
     }
@@ -263,7 +263,7 @@ describe('服の切り出し', () => {
     const m = fit.marks;
     const geo = garmentPieces(h, fit, { kind: 'top', sleeve: 'short', hem: 'normal' })[0].geometry;
     const pos = geo.getAttribute('position').array as Float32Array;
-    // 高さ 1cm ごとの、胴のいちばん前といちばん後ろ（腕は除く）
+    // 身長の 1%（約 1.7cm）ごとの、胴のいちばん前といちばん後ろ（腕は除く）
     const front = new Map<number, number>();
     const back = new Map<number, number>();
     for (let i = 0; i < pos.length; i += 3) {
@@ -272,7 +272,7 @@ describe('服の切り出し', () => {
       front.set(k, Math.max(front.get(k) ?? -9, pos[i + 2]));
       back.set(k, Math.min(back.get(k) ?? 9, pos[i + 2]));
     }
-    // 上下 3cm の平均より、前（後ろ）に出っぱった量。帯やふくらみができると 1cm を超える（ならす前は 1.2cm）
+    // 上下 3%（約 5cm）の平均より、前（後ろ）に出っぱった量。帯やふくらみができると 0.007（約 1.2cm）を超える（ならす前は 0.012、約 2cm）
     let bumpFront = 0;
     let bumpBack = 0;
     const lo = Math.round((m.crotchY + 0.06) * 100) + 3;
