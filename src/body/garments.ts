@@ -753,6 +753,82 @@ function relax(
   }
 }
 
+/**
+ * 「縦にならす」：服の面の、軸からの距離（半径）を、上下にとなりあう頂点どうしで平均してならす。
+ * 体の腹筋・肋骨の段や、輪切りごとにばらばらにかけた橋渡し・垂らしの段が、横に何本も並ぶのを消す。
+ * floor（verts と同じ並びの、ならす前の半径）より内側には入らないので、布はゆとりをつけた体の面の上にのったまま、
+ * 出っぱりのあいだをなめらかにまたぐ。向き（軸のまわりの角度）と高さは変えない。
+ * 縦につながる辺ほど重く、横に回りこむ辺は使わない（断面のだ円の形を保つ）。
+ */
+export function smoothVertical(
+  p: Float32Array,
+  verts: number[],
+  nb: { start: Int32Array; adj: Int32Array },
+  axis: (y: number) => [number, number],
+  floor: ArrayLike<number>,
+  times: number,
+  rate = 0.5,
+) {
+  if (!verts.length || times <= 0) return;
+  const n = p.length / 3;
+  const cx = new Float32Array(n);
+  const cz = new Float32Array(n);
+  const r = new Float32Array(n);
+  const ux = new Float32Array(n);
+  const uz = new Float32Array(n);
+  const seen = new Uint8Array(n);
+  // 高さと向きは変わらないので、軸・半径・向きは頂点ごとに 1 回だけ測る
+  const measure = (i: number) => {
+    if (seen[i]) return;
+    seen[i] = 1;
+    [cx[i], cz[i]] = axis(p[i * 3 + 1]);
+    const dx = p[i * 3] - cx[i];
+    const dz = p[i * 3 + 2] - cz[i];
+    r[i] = Math.hypot(dx, dz);
+    if (r[i] > 1e-6) {
+      ux[i] = dx / r[i];
+      uz[i] = dz / r[i];
+    }
+  };
+  // 縦につながる辺（となりの頂点とその重み）
+  const start = new Int32Array(verts.length + 1);
+  const to: number[] = [];
+  const wt: number[] = [];
+  verts.forEach((i, q) => {
+    measure(i);
+    for (let k = nb.start[i]; k < nb.start[i + 1]; k++) {
+      const j = nb.adj[k];
+      const dx = p[j * 3] - p[i * 3];
+      const dy = p[j * 3 + 1] - p[i * 3 + 1];
+      const dz = p[j * 3 + 2] - p[i * 3 + 2];
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < 1e-12 || (dy * dy) / d2 < 0.25) continue;
+      measure(j);
+      to.push(j);
+      wt.push((dy * dy) / d2);
+    }
+    start[q + 1] = to.length;
+  });
+  const next = new Float32Array(verts.length);
+  for (let t = 0; t < times; t++) {
+    verts.forEach((i, q) => {
+      let acc = 0;
+      let wsum = 0;
+      for (let e = start[q]; e < start[q + 1]; e++) {
+        acc += wt[e] * r[to[e]];
+        wsum += wt[e];
+      }
+      next[q] = wsum > 0 ? Math.max(floor[q], r[i] + rate * (acc / wsum - r[i])) : r[i];
+    });
+    verts.forEach((i, q) => (r[i] = next[q]));
+  }
+  for (const i of verts) {
+    if (!ux[i] && !uz[i]) continue;
+    p[i * 3] = cx[i] + ux[i] * r[i];
+    p[i * 3 + 2] = cz[i] + uz[i] * r[i];
+  }
+}
+
 /** 平面の点の凸包（反時計回り） */
 function convexHull(pts: [number, number][]): [number, number][] {
   if (pts.length < 3) return pts;
@@ -1160,8 +1236,15 @@ function upperPiece(
       ? (p) => {
           const verts = torsoVerts(mesh, pos, aux, m.shoulderY);
           const axis = (y: number): [number, number] => [0, m.torsoCz(y)];
+          const nb = neighbors(mesh.index, pos.length / 3);
+          // 胸より下（縦にならす範囲）の、ゆとりをつけた体の面の半径。これより内側には入らない
+          const lower = verts.filter((i) => pos[i * 3 + 1] < m.chestY - 0.02);
+          const floor = lower.map((i) => {
+            const [cx, cz] = axis(p[i * 3 + 1]);
+            return Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz);
+          });
           const moved = bridgeSlices(p, verts, axis, 0.995);
-          relax(p, moved, neighbors(mesh.index, pos.length / 3), axis, 12);
+          relax(p, moved, nb, axis, 12);
           drapeAround(
             p,
             verts.filter((i) => pos[i * 3 + 1] < m.chestY + 0.02),
@@ -1171,6 +1254,8 @@ function upperPiece(
             0.985,
             0.002,
           );
+          // 輪切りごとの橋渡し・垂らしと、おなかの凹凸で横にできた段を、上下になだらかにつなぐ
+          smoothVertical(p, lower, nb, axis, floor, 40);
         }
       : undefined,
     photoRect: opts.photoRect,

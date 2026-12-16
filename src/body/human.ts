@@ -328,6 +328,30 @@ class Bins {
   cz(t: number) {
     return (this.at(this.maxZ, t) + this.at(this.minZ, t)) / 2;
   }
+  /**
+   * 前後の中心を、上下に sigma くらいの幅でならした値の表（t → cz）。
+   * 前後のいちばん出たところの真ん中は、おなか・おしり・股のでこぼこで段ごとに 1〜2 cm ぶれる。
+   * 服の軸にそのまま使うと、まっすぐ垂らした布が前後にゆれて、横に段がいくつもできる。
+   */
+  czSmoothed(sigma: number): (t: number) => number {
+    const N = 256;
+    const table = new Float32Array(N + 1);
+    for (let q = 0; q <= N; q++) {
+      let sum = 0;
+      let wsum = 0;
+      for (let k = -6; k <= 6; k++) {
+        const w = Math.exp(-0.5 * (k / 2.5) ** 2);
+        sum += w * this.cz(q / N + (k / 2.5) * sigma);
+        wsum += w;
+      }
+      table[q] = sum / wsum;
+    }
+    return (t) => {
+      const f = clamp(t, 0, 1) * N;
+      const q = Math.min(N - 1, Math.floor(f));
+      return lerp(table[q], table[q + 1], f - q);
+    };
+  }
 }
 
 export type V3 = [number, number, number];
@@ -397,6 +421,9 @@ interface Measured {
   ankleM: number;
   chestM: number;
 }
+
+/** 服の軸（前後の中心）をならす幅（身長＝1。体の厚みの測りぶれが、服の段にならない大きさ） */
+const TORSO_AXIS_SIGMA = 0.04;
 
 const ARM_BINS = 26;
 const ARM_MAX = 1.3;
@@ -868,6 +895,7 @@ function makeWarp(
     };
   });
 
+  const torsoCz = m.trunk.czSmoothed(TORSO_AXIS_SIGMA);
   const marks: Marks = {
     shoulder: [armAxes[0].axis.s, armAxes[1].axis.s],
     elbow: [armAxes[0].axis.e, armAxes[1].axis.e],
@@ -888,7 +916,7 @@ function makeWarp(
     neckCz: m.neck.cz,
     neckHalfW: m.neck.halfW * nsx,
     foot: feet,
-    torsoCz: (y) => m.trunk.cz(1 - y),
+    torsoCz: (y) => torsoCz(1 - y),
     torsoWidth: (y) => torsoTarget(scan, 1 - y).w,
   };
   const warp: Warp = {
