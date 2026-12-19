@@ -1,7 +1,7 @@
 // 3D の人体モデル（MakeHuman 由来）の読み込みと、体型への当てはめ、服の切り出し
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { garmentPieces } from '../src/body/garments';
+import { garmentPieces, neighbors, smoothVertical } from '../src/body/garments';
 import { blendFor, fitHuman, parseHuman, type Human } from '../src/body/human';
 import { defaultScan } from '../src/body/measure';
 import type { LookShape } from '../src/domain/look';
@@ -86,6 +86,27 @@ describe('人体モデル', () => {
     const [lo, hi] = yRange(fit.body);
     expect(lo).toBeCloseTo(0, 1);
     expect(hi).toBeCloseTo(1, 1);
+  }, 30000);
+
+  it('服の軸（胴の前後の中心）は、段ごとにぶれず、上下になめらかに変わる', async () => {
+    const h = await load();
+    for (const profile of [
+      { heightCm: 172, weightKg: 65, fit: 'mens' as const },
+      { heightCm: 158, weightKg: 55, fit: 'womens' as const },
+    ]) {
+      const m = fitHuman(h, defaultScan(profile), profile, { warp: false }).marks;
+      // 股から胸まで、身長の 0.5%（約 8mm）ごとに測る。軸がぶれると、まっすぐ垂らした布が前後にゆれて、横に段ができる
+      const cz = (y: number) => m.torsoCz(y);
+      let step = 0;
+      let bend = 0;
+      for (let y = m.crotchY + 0.005; y < m.chestY; y += 0.005) {
+        step = Math.max(step, Math.abs(cz(y + 0.005) - cz(y)));
+        bend = Math.max(bend, Math.abs(cz(y + 0.005) - 2 * cz(y) + cz(y - 0.005)));
+      }
+      // 身長＝1。ならす前は、1 段で 0.0027〜0.0036（約 5〜6mm）動き、折れ曲がりは 0.002〜0.005 だった
+      expect(step).toBeLessThan(0.0016);
+      expect(bend).toBeLessThan(0.001);
+    }
   }, 30000);
 });
 
@@ -235,6 +256,38 @@ describe('服の切り出し', () => {
     expect(dress[1]).toEqual(dress[0]);
   }, 60000);
 
+  it('Tシャツのおなか〜腰のまわりに、横にぐるっと出っぱる帯やふくらみができない', async () => {
+    const h = await load();
+    const profile = { heightCm: 158, weightKg: 55, fit: 'womens' as const };
+    const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+    const m = fit.marks;
+    const geo = garmentPieces(h, fit, { kind: 'top', sleeve: 'short', hem: 'normal' })[0].geometry;
+    const pos = geo.getAttribute('position').array as Float32Array;
+    // 身長の 1%（約 1.7cm）ごとの、胴のいちばん前といちばん後ろ（腕は除く）
+    const front = new Map<number, number>();
+    const back = new Map<number, number>();
+    for (let i = 0; i < pos.length; i += 3) {
+      if (Math.abs(pos[i]) > 0.3) continue;
+      const k = Math.round(pos[i + 1] * 100);
+      front.set(k, Math.max(front.get(k) ?? -9, pos[i + 2]));
+      back.set(k, Math.min(back.get(k) ?? 9, pos[i + 2]));
+    }
+    // 上下 3%（約 5cm）の平均より、前（後ろ）に出っぱった量。帯やふくらみができると 0.007（約 1.2cm）を超える（ならす前は 0.012、約 2cm）
+    let bumpFront = 0;
+    let bumpBack = 0;
+    const lo = Math.round((m.crotchY + 0.06) * 100) + 3;
+    const hi = Math.round((m.chestY - 0.04) * 100) - 3;
+    expect(hi).toBeGreaterThan(lo);
+    for (let k = lo; k < hi; k++) {
+      const f = (d: number) => front.get(k + d) as number;
+      const b = (d: number) => back.get(k + d) as number;
+      bumpFront = Math.max(bumpFront, f(0) - (f(-3) + f(3)) / 2);
+      bumpBack = Math.max(bumpBack, (b(-3) + b(3)) / 2 - b(0));
+    }
+    expect(bumpFront).toBeLessThan(0.007);
+    expect(bumpBack).toBeLessThan(0.007);
+  }, 60000);
+
   it('ベストは袖がない', async () => {
     const h = await load();
     const profile = { heightCm: 172, weightKg: 65, fit: 'mens' as const };
@@ -289,4 +342,79 @@ describe('服の切り出し', () => {
     expect(height.stand).toBeGreaterThan(0.015);
     expect(height.hood).toBeGreaterThan(0.015);
   }, 60000);
+});
+
+describe('縦にならす（smoothVertical）', () => {
+  // 軸が原点の円筒：段（rows）× 周（sectors）。奇数段だけ半径を 2mm ふくらませて「横の段」を作る（段の間隔は 5mm）
+  const ROWS = 24;
+  const SECTORS = 12;
+  const R0 = 0.1;
+  function tube(bump: number) {
+    const p = new Float32Array(ROWS * SECTORS * 3);
+    const index: number[] = [];
+    for (let r = 0; r < ROWS; r++)
+      for (let s = 0; s < SECTORS; s++) {
+        const a = (s / SECTORS) * Math.PI * 2;
+        const rad = R0 + (r % 2 ? bump : 0);
+        const i = r * SECTORS + s;
+        p[i * 3] = Math.sin(a) * rad;
+        p[i * 3 + 1] = r * 0.005;
+        p[i * 3 + 2] = Math.cos(a) * rad;
+      }
+    for (let r = 0; r + 1 < ROWS; r++)
+      for (let s = 0; s < SECTORS; s++) {
+        const a = r * SECTORS + s;
+        const b = r * SECTORS + ((s + 1) % SECTORS);
+        const c = (r + 1) * SECTORS + s;
+        const d = (r + 1) * SECTORS + ((s + 1) % SECTORS);
+        index.push(a, b, c, b, d, c);
+      }
+    return { p, nb: neighbors(index, ROWS * SECTORS) };
+  }
+  const radius = (p: Float32Array, i: number) => Math.hypot(p[i * 3], p[i * 3 + 2]);
+  const all = Array.from({ length: ROWS * SECTORS }, (_, i) => i);
+  const axis = (): [number, number] => [0, 0];
+
+  it('段ごとの半径のぎざぎざがなくなり、向きと高さは変わらず、まん丸のまま', () => {
+    const { p, nb } = tube(0.002);
+    const before = Float32Array.from(p);
+    // 内側へは入らない下限は、ふくらませる前の半径
+    smoothVertical(p, all, nb, axis, new Float32Array(all.length).fill(R0), 30);
+    for (let r = 2; r < ROWS - 2; r++) {
+      const i = r * SECTORS;
+      const j = (r + 1) * SECTORS;
+      expect(Math.abs(radius(p, i) - radius(p, j))).toBeLessThan(0.0005);
+      for (let s = 0; s < SECTORS; s++) {
+        const k = r * SECTORS + s;
+        expect(radius(p, k)).toBeCloseTo(radius(p, i), 5);
+        expect(p[k * 3 + 1]).toBe(before[k * 3 + 1]);
+        // 向き（軸のまわりの角度）は同じ
+        const a0 = Math.atan2(before[k * 3], before[k * 3 + 2]);
+        const a1 = Math.atan2(p[k * 3], p[k * 3 + 2]);
+        expect(a1).toBeCloseTo(a0, 5);
+      }
+    }
+  });
+
+  it('下限より内側には入らない：下限が元の半径なら、谷は埋まり、山は動かない', () => {
+    const { p, nb } = tube(0.002);
+    const floor = new Float32Array(all.length);
+    all.forEach((i) => (floor[i] = radius(p, i)));
+    smoothVertical(p, all, nb, axis, floor, 30);
+    all.forEach((i) => expect(radius(p, i)).toBeGreaterThanOrEqual(floor[i] - 1e-6));
+    // 谷（偶数段）は山の高さまで上がり、山（奇数段）はそのまま
+    const valley = radius(p, 10 * SECTORS);
+    const peak = radius(p, 11 * SECTORS);
+    expect(peak).toBeCloseTo(R0 + 0.002, 5);
+    expect(valley).toBeGreaterThan(R0 + 0.0012);
+  });
+
+  it('回数 0 や、となりのない頂点は何も変えない', () => {
+    const { p, nb } = tube(0.002);
+    const before = Float32Array.from(p);
+    smoothVertical(p, all, nb, axis, new Float32Array(all.length), 0);
+    expect(Array.from(p)).toEqual(Array.from(before));
+    smoothVertical(p, [], nb, axis, new Float32Array(0), 10);
+    expect(Array.from(p)).toEqual(Array.from(before));
+  });
 });

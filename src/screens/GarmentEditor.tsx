@@ -3,12 +3,15 @@ import { ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { ColorChips, ColorDot, usePhotoUrl } from '../components/common';
 import { ICON } from '../components/icons';
+import { guessFabric } from '../body/fabric';
 import { COLORS } from '../domain/colors';
 import { PRESETS, applyPreset } from '../domain/presets';
 import { CLOTHING_SIZES, SHOE_SIZES } from '../domain/profile';
 import {
   CATEGORIES,
   CATEGORY_LABELS,
+  FABRICS,
+  FABRIC_LABELS,
   FORMALITIES,
   FORMALITY_LABELS,
   PATTERNS,
@@ -41,7 +44,8 @@ export function detailSummary(d: Draft): string {
     d.seasons.length === 4
       ? '通年'
       : d.seasons.map((s) => SEASON_LABELS[s]).join('・') || '季節なし';
-  return `${seasons}／${FORMALITY_LABELS[d.formality]}／${WARMTH_LABELS[d.warmth - 1]}`;
+  const material = d.material ? `／${FABRIC_LABELS[d.material]}` : '';
+  return `${seasons}／${FORMALITY_LABELS[d.formality]}／${WARMTH_LABELS[d.warmth - 1]}${material}`;
 }
 
 export function GarmentEditor({
@@ -261,6 +265,33 @@ export function GarmentEditor({
               </button>
             ))}
           </div>
+          {/* 素材は3Dの見え方（光り方・編み目や織り目・しわ）に使う。靴は靴の型で描くので出さない */}
+          {value.category !== 'shoes' && (
+            <>
+              <p className="hint">素材（3Dの見え方）</p>
+              <div className="chips" aria-label="素材">
+                <button
+                  type="button"
+                  className={`chip${value.material ? '' : ' on'}`}
+                  aria-pressed={!value.material}
+                  onClick={() => set({ material: undefined })}
+                >
+                  自動（{FABRIC_LABELS[guessFabric(value)]}）
+                </button>
+                {FABRICS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`chip${value.material === f ? ' on' : ''}`}
+                    aria-pressed={value.material === f}
+                    onClick={() => set({ material: value.material === f ? undefined : f })}
+                  >
+                    {FABRIC_LABELS[f]}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <input
             id="garment-note"
             className="text"
