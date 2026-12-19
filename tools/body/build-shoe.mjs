@@ -14,20 +14,20 @@
 // - shoe-mask.png：R が甲、G が底、B が濃い部分（それぞれ 0〜255）
 // - shoe-normal.jpg：凹凸、shoe-orm.jpg：R が陰（AO）、G が表面の粗さ
 // 元データの3色（Midnight・Beach・Street）で色が変わるところを「甲」とみなす。
-import fs from "node:fs";
-import path from "node:path";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import sharp from "sharp";
-import { glb, meshJson } from "./glb.mjs";
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { glb, meshJson } from './glb.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const src = process.argv[2] ?? path.join(here, ".cache/shoe/Models/MaterialsVariantsShoe/glTF");
-const outDir = process.argv[3] ?? path.join(here, "../../src/body/assets");
+const src = process.argv[2] ?? path.join(here, '.cache/shoe/Models/MaterialsVariantsShoe/glTF');
+const outDir = process.argv[3] ?? path.join(here, '../../src/body/assets');
 const SIZE = 512;
 
 // ---------- 形 ----------
-const gltf = JSON.parse(fs.readFileSync(path.join(src, "MaterialsVariantsShoe.gltf"), "utf8"));
+const gltf = JSON.parse(fs.readFileSync(path.join(src, 'MaterialsVariantsShoe.gltf'), 'utf8'));
 const bin = fs.readFileSync(path.join(src, gltf.buffers[0].uri));
 function accessor(i) {
   const a = gltf.accessors[i];
@@ -35,7 +35,12 @@ function accessor(i) {
   const n = { SCALAR: 1, VEC2: 2, VEC3: 3 }[a.type];
   const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array }[a.componentType];
   const off = (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
-  return new T(bin.buffer.slice(bin.byteOffset + off, bin.byteOffset + off + a.count * n * T.BYTES_PER_ELEMENT));
+  return new T(
+    bin.buffer.slice(
+      bin.byteOffset + off,
+      bin.byteOffset + off + a.count * n * T.BYTES_PER_ELEMENT,
+    ),
+  );
 }
 const prim = gltf.meshes[0].primitives[0];
 const P = accessor(prim.attributes.POSITION);
@@ -71,13 +76,17 @@ const index = count < 65536 ? Uint16Array.from(I) : Uint32Array.from(I);
 
 // ---------- 模様 ----------
 async function raw(file) {
-  return sharp(path.join(src, file)).resize(SIZE, SIZE, { kernel: "lanczos3" }).removeAlpha().raw().toBuffer();
+  return sharp(path.join(src, file))
+    .resize(SIZE, SIZE, { kernel: 'lanczos3' })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
 }
-const mid = await raw("diffuseMidnight.jpg");
-const beach = await raw("diffuseBeach.jpg");
-const street = await raw("diffuseStreet.jpg");
-const normal = await raw("normal.jpg");
-const orm = await raw("occlusionRougnessMetalness.jpg");
+const mid = await raw('diffuseMidnight.jpg');
+const beach = await raw('diffuseBeach.jpg');
+const street = await raw('diffuseStreet.jpg');
+const normal = await raw('normal.jpg');
+const orm = await raw('occlusionRougnessMetalness.jpg');
 const n = SIZE * SIZE;
 const lum = (d, i) => 0.299 * d[i * 3] + 0.587 * d[i * 3 + 1] + 0.114 * d[i * 3 + 2];
 const dist = (a, b, i) =>
@@ -142,7 +151,8 @@ for (let y = stamp.y0; y <= stamp.y1; y++)
     const j = y * SIZE + x - shift;
     const edge = Math.min(x - stamp.x0, stamp.x1 - x, y - stamp.y0, stamp.y1 - y);
     const w = Math.min(1, (edge + 1) / 3);
-    for (let c = 0; c < 3; c++) normal[i * 3 + c] = Math.round(normal[j * 3 + c] * w + normal[i * 3 + c] * (1 - w));
+    for (let c = 0; c < 3; c++)
+      normal[i * 3 + c] = Math.round(normal[j * 3 + c] * w + normal[i * 3 + c] * (1 - w));
   }
 
 // 下地：甲は明るさの濃淡だけ（平均 0.82 の灰色）、ほかは元の色（Midnight）
@@ -157,29 +167,40 @@ const base = Buffer.alloc(n * 3);
 const mask = Buffer.alloc(n * 3);
 for (let i = 0; i < n; i++) {
   const g = Math.min(255, (lum(mid, i) / meanUpper) * 0.82 * 255);
-  for (let c = 0; c < 3; c++) base[i * 3 + c] = Math.round(mid[i * 3 + c] * (1 - upper[i]) + g * upper[i]);
+  for (let c = 0; c < 3; c++)
+    base[i * 3 + c] = Math.round(mid[i * 3 + c] * (1 - upper[i]) + g * upper[i]);
   mask[i * 3] = Math.round(upper[i] * 255);
   mask[i * 3 + 1] = Math.round(sole[i] * 255);
   mask[i * 3 + 2] = Math.round((1 - upper[i] - sole[i]) * 255);
 }
 const img = (buf) => sharp(buf, { raw: { width: SIZE, height: SIZE, channels: 3 } });
-await img(base).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(outDir, "shoe-base.jpg"));
-await img(mask).png({ compressionLevel: 9, palette: false }).toFile(path.join(outDir, "shoe-mask.png"));
-await img(normal).jpeg({ quality: 88, mozjpeg: true }).toFile(path.join(outDir, "shoe-normal.jpg"));
+await img(base).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(outDir, 'shoe-base.jpg'));
+await img(mask)
+  .png({ compressionLevel: 9, palette: false })
+  .toFile(path.join(outDir, 'shoe-mask.png'));
+await img(normal).jpeg({ quality: 88, mozjpeg: true }).toFile(path.join(outDir, 'shoe-normal.jpg'));
 // ORM：B（金属っぽさ）は使わないので 0 に
 for (let i = 0; i < n; i++) orm[i * 3 + 2] = 0;
-await img(orm).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(outDir, "shoe-orm.jpg"));
+await img(orm).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(outDir, 'shoe-orm.jpg'));
 
 // ---------- glb に書き出す（形だけ。模様はアプリで色を塗ってから貼る） ----------
-const json = meshJson("shoe", "© 2021 Shopify, CC BY 4.0 (Materials Variants Shoe)", count, pos, index);
-const rawFile = path.join(here, ".cache/shoe-raw.glb");
+const json = meshJson(
+  'shoe',
+  '© 2021 Shopify, CC BY 4.0 (Materials Variants Shoe)',
+  count,
+  pos,
+  index,
+);
+const rawFile = path.join(here, '.cache/shoe-raw.glb');
 fs.writeFileSync(rawFile, glb(json, [pos, nrm, UV, index]));
-const gltfpack = path.join(here, "../../node_modules/.bin/gltfpack");
-const outFile = path.join(outDir, "shoe.glb");
+const gltfpack = path.join(here, '../../node_modules/.bin/gltfpack');
+const outFile = path.join(outDir, 'shoe.glb');
 // 三角形を 6 割に減らし（スマホでも軽く）、meshoptimizer で小さくする。
 // 模様の座標（UV）は材質に模様がないと消されるので -kv で残し、-vtf で量子化しない（戻し方が材質側に書かれるため）
-execFileSync(gltfpack, ["-i", rawFile, "-o", outFile, "-cc", "-si", "0.6", "-kn", "-kv", "-vtf"], { stdio: "inherit" });
+execFileSync(gltfpack, ['-i', rawFile, '-o', outFile, '-cc', '-si', '0.6', '-kn', '-kv', '-vtf'], {
+  stdio: 'inherit',
+});
 const kb = (f) => (fs.statSync(path.join(outDir, f)).size / 1024).toFixed(0);
 console.log(
-  `ok: shoe.glb ${kb("shoe.glb")}KB, base ${kb("shoe-base.jpg")}KB, mask ${kb("shoe-mask.png")}KB, normal ${kb("shoe-normal.jpg")}KB, orm ${kb("shoe-orm.jpg")}KB, ロゴを消した画素 ${removed}`,
+  `ok: shoe.glb ${kb('shoe.glb')}KB, base ${kb('shoe-base.jpg')}KB, mask ${kb('shoe-mask.png')}KB, normal ${kb('shoe-normal.jpg')}KB, orm ${kb('shoe-orm.jpg')}KB, ロゴを消した画素 ${removed}`,
 );

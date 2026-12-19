@@ -93,3 +93,7 @@ main に push すると `.github/workflows/pages.yml` が自動でビルドし�
 ## 未確認のこと
 - 端末内AIの iPhone Safari での読込時間・メモリ（判定精度は公開データセットの服の写真713枚で種類の正解率 約96%。実機の写真での確認はまだ）
 - GU の検索URL（`https://www.gu-global.com/jp/ja/search?q=`）が実際に開けるか
+
+## 利用について
+
+無断転載・再配布不可。

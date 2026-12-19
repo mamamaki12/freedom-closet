@@ -1,6 +1,6 @@
-import type { Profile } from "../domain/profile";
+import type { Profile } from '../domain/profile';
 
-const KEY = "freedom-closet:profile";
+const KEY = 'freedom-closet:profile';
 
 export function loadProfile(): Profile {
   try {

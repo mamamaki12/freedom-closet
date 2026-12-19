@@ -2,8 +2,8 @@
 // 背景を完全には取り除けないので、写真のふちの色を「背景」とみなし、
 // それに近い画素を除いてから、残りを数色にまとめる。一番多い色が「地の色」、
 // 2番目がはっきり違う色なら「柄・切り替えの色」とみなす。
-import { nearestColorName, rgbToHex, rgbToLab } from "../../domain/colors";
-import type { ColorName } from "../../domain/types";
+import { nearestColorName, rgbToHex, rgbToLab } from '../../domain/colors';
+import type { ColorName } from '../../domain/types';
 
 type RGB = [number, number, number];
 
@@ -32,7 +32,11 @@ const SUB_MIN_SHARE = 0.18;
 const SUB_MIN_DISTANCE = 22;
 
 /** RGBA の画素列（canvas の getImageData と同じ並び）から代表色を求める */
-export function dominantColor(data: Uint8ClampedArray, width: number, height: number): { name: ColorName; hex: string } {
+export function dominantColor(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+): { name: ColorName; hex: string } {
   const { colors } = extractPalette(data, width, height);
   return { name: colors[0].name, hex: colors[0].hex };
 }
@@ -44,7 +48,13 @@ export function dominantColor(data: Uint8ClampedArray, width: number, height: nu
 export function extractPalette(data: Uint8ClampedArray, width: number, height: number): Palette {
   const pixels = garmentPixels(data, width, height);
   if (pixels.length === 0) {
-    const gray: ExtractedColor = { name: "gray", hex: "#9a9a9a", rgb: [154, 154, 154], lab: rgbToLab([154, 154, 154]), share: 1 };
+    const gray: ExtractedColor = {
+      name: 'gray',
+      hex: '#9a9a9a',
+      rgb: [154, 154, 154],
+      lab: rgbToLab([154, 154, 154]),
+      share: 1,
+    };
     return { colors: [gray], multiColor: false };
   }
   const clusters = kmeans(pixels.map(rgbToLab), pixels, 4)
@@ -56,7 +66,9 @@ export function extractPalette(data: Uint8ClampedArray, width: number, height: n
     const near = merged.find((m) => dist2(m.lab, c.lab) < 12 ** 2);
     if (near) {
       const total = near.count + c.count;
-      near.rgb = [0, 1, 2].map((k) => (near.rgb[k] * near.count + c.rgb[k] * c.count) / total) as RGB;
+      near.rgb = [0, 1, 2].map(
+        (k) => (near.rgb[k] * near.count + c.rgb[k] * c.count) / total,
+      ) as RGB;
       near.lab = rgbToLab(near.rgb);
       near.count = total;
     } else merged.push({ ...c });
@@ -70,7 +82,10 @@ export function extractPalette(data: Uint8ClampedArray, width: number, height: n
   }));
   const [first, second] = colors;
   const multiColor =
-    !!second && second.share >= SUB_MIN_SHARE && Math.sqrt(dist2(first.lab, second.lab)) >= SUB_MIN_DISTANCE && second.name !== first.name;
+    !!second &&
+    second.share >= SUB_MIN_SHARE &&
+    Math.sqrt(dist2(first.lab, second.lab)) >= SUB_MIN_DISTANCE &&
+    second.name !== first.name;
   return { colors, multiColor };
 }
 
@@ -91,7 +106,8 @@ function garmentPixels(data: Uint8ClampedArray, width: number, height: number): 
   // 背景の色（ふちの中央値）に近い画素を除く
   let pixels = inner;
   if (border.length > 0) {
-    const med = (k: 0 | 1 | 2) => border.map((p) => p[k]).sort((a, b) => a - b)[Math.floor(border.length / 2)];
+    const med = (k: 0 | 1 | 2) =>
+      border.map((p) => p[k]).sort((a, b) => a - b)[Math.floor(border.length / 2)];
     const bgLab = rgbToLab([med(0), med(1), med(2)]);
     const filtered = inner.filter((p) => dist2(rgbToLab(p), bgLab) > 15 ** 2);
     // ほとんど消えたら、服と背景が同じ色だったとみなして元に戻す
@@ -102,7 +118,11 @@ function garmentPixels(data: Uint8ClampedArray, width: number, height: number): 
 }
 
 /** Lab 空間で k-means を回し、まとまりごとの平均色（RGB）と画素数を返す */
-function kmeans(labs: number[][], rgbs: RGB[], k: number): { rgb: RGB; lab: number[]; count: number }[] {
+function kmeans(
+  labs: number[][],
+  rgbs: RGB[],
+  k: number,
+): { rgb: RGB; lab: number[]; count: number }[] {
   const n = labs.length;
   k = Math.min(k, n);
   // 決まった位置から初期値を取る（毎回同じ結果になるように）
@@ -150,14 +170,17 @@ function kmeans(labs: number[][], rgbs: RGB[], k: number): { rgb: RGB; lab: numb
 }
 
 /** 写真を小さく縮めて画素を取り出す（ブラウザ専用） */
-export async function readPixels(photo: Blob, size = 64): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
+export async function readPixels(
+  photo: Blob,
+  size = 64,
+): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
   const bitmap = await createImageBitmap(photo);
   const scale = size / Math.max(bitmap.width, bitmap.height);
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = new OffscreenCanvas(width, height);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("画像を読み込めませんでした");
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('画像を読み込めませんでした');
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   return { data: ctx.getImageData(0, 0, width, height).data, width, height };

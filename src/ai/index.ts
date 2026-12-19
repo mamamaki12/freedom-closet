@@ -1,9 +1,9 @@
 // どのAIを使うかを決める場所。画面は getAI() で受け取ったものだけを使う。
-import { ClaudeAI } from "./claude";
-import { LocalAI } from "./local";
-import type { AIProviderId, ClosetAI } from "./types";
+import { ClaudeAI } from './claude';
+import { LocalAI } from './local';
+import type { AIProviderId, ClosetAI } from './types';
 
-export type { AIProviderId, ClosetAI } from "./types";
+export type { AIProviderId, ClosetAI } from './types';
 
 export interface AISettings {
   provider: AIProviderId;
@@ -14,17 +14,21 @@ export interface AISettings {
 }
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
-  provider: import.meta.env.VITE_AI_PROVIDER === "claude" ? "claude" : "local",
+  provider: import.meta.env.VITE_AI_PROVIDER === 'claude' ? 'claude' : 'local',
   fallbackToLocal: true,
 };
 
 /** primary が失敗したら fallback で同じ処理をやり直す */
-export function withFallback(primary: ClosetAI, fallback: ClosetAI, onFallback?: (e: unknown) => void): ClosetAI {
+export function withFallback(
+  primary: ClosetAI,
+  fallback: ClosetAI,
+  onFallback?: (e: unknown) => void,
+): ClosetAI {
   const run = async <T>(fn: (ai: ClosetAI) => Promise<T>, signal?: AbortSignal): Promise<T> => {
     try {
       return await fn(primary);
     } catch (e) {
-      if (signal?.aborted || (e instanceof DOMException && e.name === "AbortError")) throw e;
+      if (signal?.aborted || (e instanceof DOMException && e.name === 'AbortError')) throw e;
       onFallback?.(e);
       return fn(fallback);
     }
@@ -43,7 +47,11 @@ export function withFallback(primary: ClosetAI, fallback: ClosetAI, onFallback?:
 
 export function createAI(settings: AISettings, onFallback?: (e: unknown) => void): ClosetAI {
   const local = new LocalAI(import.meta.env.VITE_LOCAL_MODEL || undefined);
-  if (settings.provider === "local") return local;
-  const claude = new ClaudeAI(import.meta.env.VITE_AI_API_BASE ?? "", undefined, settings.accessCode);
+  if (settings.provider === 'local') return local;
+  const claude = new ClaudeAI(
+    import.meta.env.VITE_AI_API_BASE ?? '',
+    undefined,
+    settings.accessCode,
+  );
   return settings.fallbackToLocal ? withFallback(claude, local, onFallback) : claude;
 }

@@ -1,6 +1,6 @@
-import { DEFAULT_AI_SETTINGS, type AISettings } from "../ai";
+import { DEFAULT_AI_SETTINGS, type AISettings } from '../ai';
 
-const KEY = "freedom-closet:ai-settings";
+const KEY = 'freedom-closet:ai-settings';
 
 export function loadAISettings(): AISettings {
   try {

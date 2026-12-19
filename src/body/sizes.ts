@@ -1,20 +1,20 @@
 // 写真で測った体型と身長・体重から、胸囲・ウエスト・ヒップなどの目安（cm）を出す。
 // 式は Amazon 公開の体型データ BodyM（2018人の写真のシルエットと実測値）で合わせた（tools/body-eval/fit.py → sizeModel.json）。
 // 写真だけ・身長体重だけよりも、両方を組み合わせたほうがよく当たる（別の400人で確かめた。docs/body-scan.md）。
-import type { Profile } from "../domain/profile";
-import model from "./sizeModel.json";
-import type { BodyScan, ScanMarks } from "./types";
+import type { Profile } from '../domain/profile';
+import model from './sizeModel.json';
+import type { BodyScan, ScanMarks } from './types';
 
-export const SIZE_KEYS = ["chest", "waist", "hip", "thigh", "calf", "shoulder"] as const;
+export const SIZE_KEYS = ['chest', 'waist', 'hip', 'thigh', 'calf', 'shoulder'] as const;
 export type SizeKey = (typeof SIZE_KEYS)[number];
 
 export const SIZE_LABELS: Record<SizeKey, string> = {
-  chest: "胸囲",
-  waist: "ウエスト",
-  hip: "ヒップ",
-  thigh: "太もも",
-  calf: "ふくらはぎ",
-  shoulder: "肩幅",
+  chest: '胸囲',
+  waist: 'ウエスト',
+  hip: 'ヒップ',
+  thigh: '太もも',
+  calf: 'ふくらはぎ',
+  shoulder: '肩幅',
 };
 
 /** 画面に出す目安。error は別の400人（BodyM testB）で確かめた平均のずれ（cm） */
@@ -26,7 +26,7 @@ export interface SizeEstimate {
 
 type Coef = number[];
 interface Model {
-  rho: Record<"chest" | "waist" | "hip", number>;
+  rho: Record<'chest' | 'waist' | 'hip', number>;
   models: Record<string, { hw: Coef; h?: Coef }>;
   /** testB で確かめた平均のずれ（cm）。[体重あり, 体重なし] */
   error: Record<SizeKey, [number, number]>;
@@ -57,25 +57,25 @@ export function ellipse(w: number, d: number) {
  * BodyM では正面の幅だけのほうがよく当たった）
  */
 function variant(marks: ScanMarks, key: SizeKey): string {
-  if (key === "chest" || key === "waist") return `${key}.${marks[key].depth ? "side" : "front"}`;
-  if (key === "hip") return "hip.front";
+  if (key === 'chest' || key === 'waist') return `${key}.${marks[key].depth ? 'side' : 'front'}`;
+  if (key === 'hip') return 'hip.front';
   return `${key}.side`;
 }
 
 /** 写真で測った値を、式に入れる形（身長を1とした周の長さ・幅）にする */
 function photoValue(marks: ScanMarks, key: SizeKey): number {
-  if (key === "chest" || key === "waist" || key === "hip") {
+  if (key === 'chest' || key === 'waist' || key === 'hip') {
     const s = marks[key];
-    const d = key !== "hip" ? s.depth : undefined;
+    const d = key !== 'hip' ? s.depth : undefined;
     return ellipse(s.width, d ?? s.width * M.rho[key]);
   }
-  if (key === "thigh" || key === "calf") return Math.PI * marks[key];
+  if (key === 'thigh' || key === 'calf') return Math.PI * marks[key];
   return marks.shoulder;
 }
 
 /** レディースを選んでいれば1、メンズなら0、未設定なら0.5（男女の真ん中） */
 function femaleness(profile: Profile) {
-  return profile.fit === "womens" ? 1 : profile.fit === "mens" ? 0 : 0.5;
+  return profile.fit === 'womens' ? 1 : profile.fit === 'mens' ? 0 : 0.5;
 }
 
 function dot(c: Coef, x: number[]) {
@@ -83,14 +83,24 @@ function dot(c: Coef, x: number[]) {
 }
 
 /** ひとつの項目の目安（cm）。withWeight=false なら体重を使わない式 */
-function estimate(marks: ScanMarks, profile: Profile, key: SizeKey, withWeight: boolean): number | undefined {
+function estimate(
+  marks: ScanMarks,
+  profile: Profile,
+  key: SizeKey,
+  withWeight: boolean,
+): number | undefined {
   const h = profile.heightCm;
   if (!h) return undefined;
   const m = M.models[variant(marks, key)];
   const x = photoValue(marks, key) * h;
   const f = femaleness(profile);
   const w = profile.weightKg;
-  const v = withWeight && w ? dot(m.hw, [h, w, w / (h / 100) ** 2, f, x]) : m.h ? dot(m.h, [h, f, x]) : undefined;
+  const v =
+    withWeight && w
+      ? dot(m.hw, [h, w, w / (h / 100) ** 2, f, x])
+      : m.h
+        ? dot(m.h, [h, f, x])
+        : undefined;
   return v === undefined ? undefined : clamp(v, ...RANGE[key]);
 }
 
@@ -114,7 +124,11 @@ export function estimateSizes(scan: BodyScan, profile: Profile): SizeEstimate[] 
  * 上腕・手首の太さ（cm の周）。写真で測れていれば写真と身長（と体重）の式、測れていなければ身長・体重だけの式。
  * どちらもなければ undefined
  */
-function armGirth(key: "upperArm" | "wrist", marks: ScanMarks | undefined, profile: Profile): number | undefined {
+function armGirth(
+  key: 'upperArm' | 'wrist',
+  marks: ScanMarks | undefined,
+  profile: Profile,
+): number | undefined {
   const { heightCm: h, weightKg: w } = profile;
   if (!h) return undefined;
   const f = femaleness(profile);
@@ -140,8 +154,8 @@ export function calibrateScan(scan: BodyScan, profile: Profile): BodyScan {
   const marks = scan.marks;
   if (!marks || !profile.heightCm) return scan;
   const h = profile.heightCm;
-  const upper = armGirth("upperArm", marks, profile);
-  const wrist = armGirth("wrist", marks, profile);
+  const upper = armGirth('upperArm', marks, profile);
+  const wrist = armGirth('wrist', marks, profile);
   const arm = {
     ...scan.arm,
     upper: upper ? clamp(upper / Math.PI / h, 0.03, 0.09) : scan.arm.upper,
@@ -155,9 +169,9 @@ export function calibrateScan(scan: BodyScan, profile: Profile): BodyScan {
     return both && photo ? clamp(both / photo, 0.85, 1.15) : 1;
   };
   const anchors: [number, number][] = [
-    [marks.chest.y, k("chest")],
-    [marks.waist.y, k("waist")],
-    [marks.hip.y, k("hip")],
+    [marks.chest.y, k('chest')],
+    [marks.waist.y, k('waist')],
+    [marks.hip.y, k('hip')],
   ].sort((a, b) => a[0] - b[0]) as [number, number][];
   const torsoK = (y: number) => {
     if (y <= anchors[0][0]) return anchors[0][1];
@@ -168,13 +182,14 @@ export function calibrateScan(scan: BodyScan, profile: Profile): BodyScan {
     }
     return anchors[anchors.length - 1][1];
   };
-  const kThigh = k("thigh");
-  const kCalf = k("calf");
+  const kThigh = k('thigh');
+  const kCalf = k('calf');
   // 太ももの倍率は股から脚の半分まで、ふくらはぎの倍率はそこから下
-  const legK = (t: number) => (t <= 0.35 ? kThigh : t >= 0.6 ? kCalf : lerp(kThigh, kCalf, (t - 0.35) / 0.25));
+  const legK = (t: number) =>
+    t <= 0.35 ? kThigh : t >= 0.6 ? kCalf : lerp(kThigh, kCalf, (t - 0.35) / 0.25);
   return {
     ...scan,
-    shoulder: { ...scan.shoulder, width: scan.shoulder.width * k("shoulder") },
+    shoulder: { ...scan.shoulder, width: scan.shoulder.width * k('shoulder') },
     torso: scan.torso.map((t) => {
       const f = torsoK(t.y);
       return { ...t, width: t.width * f, depth: t.depth * f };

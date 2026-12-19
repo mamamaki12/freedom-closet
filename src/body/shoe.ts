@@ -4,19 +4,19 @@
 // - ショートブーツ：Sketchfab の「Photoscanned Female Ankle Boots」（TunnelVisionStudio、CC BY 4.0）を、
 //   tools/body/build-boot.mjs で三角形を減らし、色を塗れるように作り直したもの
 // 型は右足用で、靴の長さ＝1、かかとが z=0・つま先が z=1、床が y=0、親指側が +x。
-import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import bootBaseUrl from "./assets/boot-base.jpg?url";
-import bootMaskUrl from "./assets/boot-mask.png?url";
-import bootNormalUrl from "./assets/boot-normal.jpg?url";
-import bootOrmUrl from "./assets/boot-orm.jpg?url";
-import bootUrl from "./assets/boot.glb?url";
-import baseUrl from "./assets/shoe-base.jpg?url";
-import maskUrl from "./assets/shoe-mask.png?url";
-import normalUrl from "./assets/shoe-normal.jpg?url";
-import ormUrl from "./assets/shoe-orm.jpg?url";
-import shoeUrl from "./assets/shoe.glb?url";
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import bootBaseUrl from './assets/boot-base.jpg?url';
+import bootMaskUrl from './assets/boot-mask.png?url';
+import bootNormalUrl from './assets/boot-normal.jpg?url';
+import bootOrmUrl from './assets/boot-orm.jpg?url';
+import bootUrl from './assets/boot.glb?url';
+import baseUrl from './assets/shoe-base.jpg?url';
+import maskUrl from './assets/shoe-mask.png?url';
+import normalUrl from './assets/shoe-normal.jpg?url';
+import ormUrl from './assets/shoe-orm.jpg?url';
+import shoeUrl from './assets/shoe.glb?url';
 
 export interface ShoeModel {
   position: Float32Array;
@@ -32,7 +32,7 @@ export function parseShoe(buffer: ArrayBuffer): Promise<ShoeModel> {
   return new Promise<ShoeModel>((resolve, reject) => {
     loader.parse(
       buffer,
-      "",
+      '',
       (gltf) => {
         try {
           gltf.scene.updateMatrixWorld(true);
@@ -40,13 +40,12 @@ export function parseShoe(buffer: ArrayBuffer): Promise<ShoeModel> {
           gltf.scene.traverse((o) => {
             if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh;
           });
-          if (!mesh) throw new Error("靴の3Dデータに形がありません");
+          if (!mesh) throw new Error('靴の3Dデータに形がありません');
           const g = mesh.geometry;
           const p = g.attributes.position;
           const nr = g.attributes.normal;
           const tc = g.attributes.uv;
-          if (!nr || !tc || !g.index)
-            throw new Error("靴の3Dデータに向き・模様の座標がありません");
+          if (!nr || !tc || !g.index) throw new Error('靴の3Dデータに向き・模様の座標がありません');
           const m = mesh.matrixWorld;
           const nm = new THREE.Matrix3().getNormalMatrix(m);
           const n = p.count;
@@ -67,10 +66,7 @@ export function parseShoe(buffer: ArrayBuffer): Promise<ShoeModel> {
             uv[i * 2 + 1] = tc.getY(i);
           }
           const idx = g.index.array;
-          const index =
-            idx instanceof Uint32Array
-              ? new Uint32Array(idx)
-              : new Uint16Array(idx);
+          const index = idx instanceof Uint32Array ? new Uint32Array(idx) : new Uint16Array(idx);
           resolve({ position, normal, uv, index });
         } catch (e) {
           reject(e);
@@ -103,17 +99,17 @@ async function fetchOk(url: string): Promise<Response> {
 async function bitmap(url: string): Promise<ImageBitmap> {
   const blob = await (await fetchOk(url)).blob();
   return createImageBitmap(blob, {
-    colorSpaceConversion: "none",
-    premultiplyAlpha: "none",
+    colorSpaceConversion: 'none',
+    premultiplyAlpha: 'none',
   });
 }
 
 async function imageData(url: string): Promise<ImageData> {
   const bmp = await bitmap(url);
-  const c = document.createElement("canvas");
+  const c = document.createElement('canvas');
   c.width = bmp.width;
   c.height = bmp.height;
-  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(bmp, 0, 0);
   bmp.close();
   return ctx.getImageData(0, 0, c.width, c.height);
@@ -129,17 +125,26 @@ async function dataTexture(url: string): Promise<THREE.Texture> {
 }
 
 /** 型の種類。shoe はスニーカー（革靴にも使う）、boot はショートブーツ */
-export type ShoeKind = "shoe" | "boot";
+export type ShoeKind = 'shoe' | 'boot';
 
-const FILES: Record<ShoeKind, { model: string; base: string; mask: string; normal: string; orm: string }> = {
+const FILES: Record<
+  ShoeKind,
+  { model: string; base: string; mask: string; normal: string; orm: string }
+> = {
   shoe: { model: shoeUrl, base: baseUrl, mask: maskUrl, normal: normalUrl, orm: ormUrl },
-  boot: { model: bootUrl, base: bootBaseUrl, mask: bootMaskUrl, normal: bootNormalUrl, orm: bootOrmUrl },
+  boot: {
+    model: bootUrl,
+    base: bootBaseUrl,
+    mask: bootMaskUrl,
+    normal: bootNormalUrl,
+    orm: bootOrmUrl,
+  },
 };
 
 const loading = new Map<ShoeKind, Promise<ShoeAsset>>();
 
 /** 靴の3Dの型と模様を読み込む（種類ごとに1回だけ） */
-export function loadShoe(kind: ShoeKind = "shoe"): Promise<ShoeAsset> {
+export function loadShoe(kind: ShoeKind = 'shoe'): Promise<ShoeAsset> {
   let p = loading.get(kind);
   if (!p) {
     const f = FILES[kind];
@@ -294,9 +299,9 @@ export function fitShoe(
     }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-  g.setAttribute("uv", new THREE.BufferAttribute(model.uv, 2));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(model.uv, 2));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }
@@ -307,7 +312,7 @@ export function fitShoe(
  * 靴の見た目。sneakers は布の甲と白いゴム底、leather は革の甲と薄くて濃い色の底（どちらもスニーカーの型）、
  * boots はブーツの型（革の甲と、濃い色の底）
  */
-export type ShoeLook = "sneakers" | "leather" | "boots";
+export type ShoeLook = 'sneakers' | 'leather' | 'boots';
 
 /** 甲の下地の明るさの平均（build-shoe.mjs でこの明るさにそろえてある） */
 const UPPER_MEAN = 0.82;
@@ -322,7 +327,11 @@ function bootSole(tint: [number, number, number]): [number, number, number] {
   const l = (0.299 * tint[0] + 0.587 * tint[1] + 0.114 * tint[2]) / 255;
   const t = Math.min(1, Math.max(0, (l - 0.55) / 0.3));
   const w = t * t * (3 - 2 * t);
-  return [0, 1, 2].map((c) => LEATHER_SOLE[c] * (1 - w) + tint[c] * 0.8 * w) as [number, number, number];
+  return [0, 1, 2].map((c) => LEATHER_SOLE[c] * (1 - w) + tint[c] * 0.8 * w) as [
+    number,
+    number,
+    number,
+  ];
 }
 
 function srgb(color: string): [number, number, number] {
@@ -333,10 +342,10 @@ function srgb(color: string): [number, number, number] {
 }
 
 function canvasTexture(img: ImageData, color: boolean): THREE.Texture {
-  const c = document.createElement("canvas");
+  const c = document.createElement('canvas');
   c.width = img.width;
   c.height = img.height;
-  c.getContext("2d")!.putImageData(img, 0, 0);
+  c.getContext('2d')!.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   // glTF の模様の座標は上下を反転しない
   t.flipY = false;
@@ -353,11 +362,7 @@ const painted = new Map<string, THREE.Texture>();
  * 革靴：甲はなめらかな一色、ひもなどの濃い部分は甲の色を濃くした色、底は濃い茶色。
  * ブーツ：甲・底・内側（履き口の内張り）に、それぞれの色を下地の濃淡ごと掛ける（革のしわ・すれ・積み革の段は残る）
  */
-export function shoeColorMap(
-  asset: ShoeAsset,
-  color: string,
-  look: ShoeLook,
-): THREE.Texture {
+export function shoeColorMap(asset: ShoeAsset, color: string, look: ShoeLook): THREE.Texture {
   const key = `${look}|${color}`;
   let t = painted.get(key);
   if (t) return t;
@@ -374,10 +379,10 @@ export function shoeColorMap(
     for (let ch = 0; ch < 3; ch++) {
       const v = B[i * 4 + ch];
       let o: number;
-      if (look === "boots") {
+      if (look === 'boots') {
         const inner = M[i * 4 + 2] / 255;
         o = Math.min(255, (tint[ch] * up + sole[ch] * so + tint[ch] * 0.5 * inner) * f);
-      } else if (look === "sneakers") o = v * (1 - up) + Math.min(255, tint[ch] * f) * up;
+      } else if (look === 'sneakers') o = v * (1 - up) + Math.min(255, tint[ch] * f) * up;
       else {
         // 底は元の明るさの濃淡を少しだけ残す
         const sole = LEATHER_SOLE[ch] * (0.85 + 0.15 * (v / 255));
@@ -401,7 +406,7 @@ function shoeNormalMap(asset: ShoeAsset, look: ShoeLook): THREE.Texture {
   let t = byLook.get(look);
   if (t) return t;
   const src = asset.normal;
-  if (look !== "leather") t = canvasTexture(src, false);
+  if (look !== 'leather') t = canvasTexture(src, false);
   else {
     const out = new ImageData(src.width, src.height);
     const M = asset.mask.data;
@@ -426,7 +431,7 @@ export function shoeMaterial(
 ): THREE.MeshPhysicalMaterial {
   const map = shoeColorMap(asset, color, look);
   const normalMap = shoeNormalMap(asset, look);
-  if (look === "boots")
+  if (look === 'boots')
     return new THREE.MeshPhysicalMaterial({
       map,
       normalMap,
@@ -437,7 +442,7 @@ export function shoeMaterial(
       clearcoat: 0.25,
       clearcoatRoughness: 0.45,
     });
-  if (look === "leather")
+  if (look === 'leather')
     return new THREE.MeshPhysicalMaterial({
       map,
       normalMap,
@@ -456,7 +461,7 @@ export function shoeMaterial(
     metalness: 0,
     sheen: 0.3,
     sheenRoughness: 0.8,
-    sheenColor: new THREE.Color("#ffffff"),
+    sheenColor: new THREE.Color('#ffffff'),
     sheenColorMap: map,
   });
 }
@@ -467,9 +472,9 @@ export function shoeMaterial(
  */
 export function shoeLift(look: ShoeLook): (y: number) => number {
   // ブーツは筒が脚を包むので、そのまま
-  if (look === "boots") return (y) => y;
+  if (look === 'boots') return (y) => y;
   const top = (y: number) => (y < 0.3 ? y : 0.3 + (y - 0.3) * 0.6);
-  if (look === "sneakers") return top;
+  if (look === 'sneakers') return top;
   const s = 0.09;
   return (y) => top(y < s ? y * 0.45 : s * 0.45 + (y - s) * 1.1);
 }

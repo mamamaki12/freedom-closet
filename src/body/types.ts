@@ -21,7 +21,7 @@ export interface BodyScan {
   /** 読み取った日時 */
   at: number;
   /** どの向きの写真から読んだか */
-  views: ("front" | "side")[];
+  views: ('front' | 'side')[];
   /** 頭の幅・高さ（あご まで） */
   head: { width: number; height: number; depth: number };
   neck: { y: number; width: number };

@@ -1,11 +1,11 @@
 // コーデを着たときのイメージ（立体風のマネキンのイラスト）。
 // 服の種類で形を描き分け、服の写真の真ん中あたりを生地の模様として貼り、陰影をつけて立体に見せる。
-import { useId } from "react";
-import { COLORS } from "../domain/colors";
-import { bodyShape, lookShape, type LookShape, type Sleeve } from "../domain/look";
-import type { Profile } from "../domain/profile";
-import type { Garment } from "../domain/types";
-import { usePhotoUrl } from "./common";
+import { useId } from 'react';
+import { COLORS } from '../domain/colors';
+import { bodyShape, lookShape, type LookShape, type Sleeve } from '../domain/look';
+import type { Profile } from '../domain/profile';
+import type { Garment } from '../domain/types';
+import { usePhotoUrl } from './common';
 
 const CX = 70;
 
@@ -58,7 +58,8 @@ function path(pts: Pt[]): string {
   }
   return `${d}Z`;
 }
-const mirror = (pts: Pt[]): Pt[] => pts.map(([x, y, smooth]) => (smooth ? [2 * CX - x, y, true] : [2 * CX - x, y]) as Pt).reverse();
+const mirror = (pts: Pt[]): Pt[] =>
+  pts.map(([x, y, smooth]) => (smooth ? [2 * CX - x, y, true] : [2 * CX - x, y]) as Pt).reverse();
 
 /** 腕（袖）の形。t は肩(0)から手首(1)までのどこまで覆うか */
 function armPath(b: Body, side: 1 | -1, t: number, loose: number): string {
@@ -74,7 +75,9 @@ function armPath(b: Body, side: 1 | -1, t: number, loose: number): string {
   const steps = [0, 0.25, 0.5, 0.75, 1].map((u) => u * t);
   const r = (u: number) => b.arm + loose - u * 2;
   const outer = steps.map((u) => [at(u)[0] + side * r(u), at(u)[1]] as Pt);
-  const inner = steps.map((u) => [at(u)[0] - side * r(u), at(u)[1] + (u === 0 ? 10 : 0)] as Pt).reverse();
+  const inner = steps
+    .map((u) => [at(u)[0] - side * r(u), at(u)[1] + (u === 0 ? 10 : 0)] as Pt)
+    .reverse();
   return path([[CX + side * (b.sw - 4), 54], ...outer, ...inner]);
 }
 
@@ -97,21 +100,22 @@ function torsoPath(b: Body, hemY: number, loose: number, hemFlare: number, half?
   return path([...side, [CX + half * gap, hemY], [CX + half * gap, 56]]);
 }
 
-function legsPath(b: Body, s: Extract<LookShape, { kind: "pants" }>): string {
-  const end = s.length === "short" ? 168 : 246;
-  const half = (s.length === "short" ? 12 : s.width === "wide" ? 13 : s.width === "slim" ? 5.5 : 7.5) * b.limb;
+function legsPath(b: Body, s: Extract<LookShape, { kind: 'pants' }>): string {
+  const end = s.length === 'short' ? 168 : 246;
+  const half =
+    (s.length === 'short' ? 12 : s.width === 'wide' ? 13 : s.width === 'slim' ? 5.5 : 7.5) * b.limb;
   const left: Pt[] = [
     [CX - b.wa - 1, 108],
     [CX - b.hp - 1, 128],
-    [CX - b.leg - half - (s.width === "wide" ? 2 : 0), end],
+    [CX - b.leg - half - (s.width === 'wide' ? 2 : 0), end],
     [Math.min(CX - b.leg + half, CX - 1.5), end],
     [CX, 142],
   ];
   return path([...left, ...mirror(left).slice(1)]);
 }
 
-function skirtPath(b: Body, length: "mini" | "knee" | "long", top = 108): string {
-  const [hem, flare] = length === "mini" ? [152, 6] : length === "knee" ? [196, 10] : [236, 14];
+function skirtPath(b: Body, length: 'mini' | 'knee' | 'long', top = 108): string {
+  const [hem, flare] = length === 'mini' ? [152, 6] : length === 'knee' ? [196, 10] : [236, 14];
   const left: Pt[] = [
     [CX - b.wa - 1, top],
     [CX - b.hp - 1, 128],
@@ -121,11 +125,11 @@ function skirtPath(b: Body, length: "mini" | "knee" | "long", top = 108): string
 }
 
 /** 靴。足の先だけ（ブーツは3Dと同じショートブーツで、くるぶしの上まで） */
-function shoePaths(b: Body, style: Extract<LookShape, { kind: "shoes" }>["style"]): string[] {
+function shoePaths(b: Body, style: Extract<LookShape, { kind: 'shoes' }>['style']): string[] {
   return ([-1, 1] as const).map((side) => {
     const x = CX + side * b.leg;
-    const top = style === "boots" ? 234 : style === "sandals" ? 250 : 243;
-    const w = style === "boots" ? 7.5 : 8;
+    const top = style === 'boots' ? 234 : style === 'sandals' ? 250 : 243;
+    const w = style === 'boots' ? 7.5 : 8;
     return path([
       [x - w, top],
       [x + w, top],
@@ -143,65 +147,79 @@ interface Layer {
   /** 縫い目やダウンの線などの飾り */
   lines?: string[];
   /** 写真の貼り方。whole は真ん中を1枚の布として、swatch は脚のあたりの生地を小さく切って敷き詰める */
-  texture: "whole" | "swatch" | "none";
+  texture: 'whole' | 'swatch' | 'none';
 }
 
 function layersFor(items: Garment[], b: Body): Layer[] {
   const layers: Layer[] = [];
-  const add = (g: Garment, paths: string[], lines?: string[], texture: Layer["texture"] = "whole") =>
-    layers.push({ garment: g, paths, lines, texture });
-  const order = ["bottoms", "shoes", "onepiece", "tops", "outer"];
+  const add = (
+    g: Garment,
+    paths: string[],
+    lines?: string[],
+    texture: Layer['texture'] = 'whole',
+  ) => layers.push({ garment: g, paths, lines, texture });
+  const order = ['bottoms', 'shoes', 'onepiece', 'tops', 'outer'];
   // ブーツは3Dと同じく、パンツのすそをかぶせるので先に描く
   const rank = (g: Garment) => {
     const s = lookShape(g);
-    return s.kind === "shoes" && s.style === "boots" ? -1 : order.indexOf(g.category);
+    return s.kind === 'shoes' && s.style === 'boots' ? -1 : order.indexOf(g.category);
   };
   const sorted = [...items].sort((a, b2) => rank(a) - rank(b2));
   for (const g of sorted) {
     const s = lookShape(g);
     switch (s.kind) {
-      case "pants":
+      case 'pants':
         // パンツの写真の真ん中は脚のあいだの床が写るので、片脚の生地を敷き詰める
-        add(g, [legsPath(b, s)], [`M${CX},112L${CX},140`], "swatch");
+        add(g, [legsPath(b, s)], [`M${CX},112L${CX},140`], 'swatch');
         break;
-      case "skirt":
+      case 'skirt':
         add(g, [skirtPath(b, s.length)]);
         break;
-      case "shoes":
-        add(g, shoePaths(b, s.style), undefined, "none");
+      case 'shoes':
+        add(g, shoePaths(b, s.style), undefined, 'none');
         break;
-      case "dress": {
+      case 'dress': {
         const t = SLEEVE_T[s.sleeve];
         add(g, [
           ...(t ? [armPath(b, -1, t, 1.5), armPath(b, 1, t, 1.5)] : []),
           torsoPath(b, 112, 0.5, 0),
-          skirtPath(b, s.length === "long" ? "long" : "knee", 110),
+          skirtPath(b, s.length === 'long' ? 'long' : 'knee', 110),
         ]);
         break;
       }
-      case "top": {
+      case 'top': {
         const t = SLEEVE_T[s.sleeve];
-        const hem = s.hem === "short" ? 112 : s.hem === "long" ? 152 : 134;
+        const hem = s.hem === 'short' ? 112 : s.hem === 'long' ? 152 : 134;
         add(
           g,
           [...(t ? [armPath(b, -1, t, 1.5), armPath(b, 1, t, 1.5)] : []), torsoPath(b, hem, 1, 1)],
-          [`M${CX - 7},49Q${CX},${s.sleeve === "long" && /ニット|スウェット|パーカー/.test(g.subType) ? 53 : 57} ${CX + 7},49`],
+          [
+            `M${CX - 7},49Q${CX},${s.sleeve === 'long' && /ニット|スウェット|パーカー/.test(g.subType) ? 53 : 57} ${CX + 7},49`,
+          ],
         );
         break;
       }
-      case "outer": {
-        const hem = s.length === "short" ? 140 : s.length === "middle" ? 178 : 206;
+      case 'outer': {
+        const hem = s.length === 'short' ? 140 : s.length === 'middle' ? 178 : 206;
         const loose = s.puffy ? 5 : 3;
-        const flare = s.length === "short" ? 1 : 5;
+        const flare = s.length === 'short' ? 1 : 5;
         const lines = s.puffy
           ? [76, 96, 116, 136]
               .filter((y) => y < hem)
-              .map((y) => `M${CX - b.sw - 4},${y}L${CX - 4},${y + 2}M${CX + 4},${y + 2}L${CX + b.sw + 4},${y}`)
-          : [`M${CX - 3},56L${CX - 12},74L${CX - 3},92`, `M${CX + 3},56L${CX + 12},74L${CX + 3},92`];
+              .map(
+                (y) =>
+                  `M${CX - b.sw - 4},${y}L${CX - 4},${y + 2}M${CX + 4},${y + 2}L${CX + b.sw + 4},${y}`,
+              )
+          : [
+              `M${CX - 3},56L${CX - 12},74L${CX - 3},92`,
+              `M${CX + 3},56L${CX + 12},74L${CX + 3},92`,
+            ];
         add(
           g,
           [
-            ...(s.sleeve === "none" ? [] : [armPath(b, -1, 1, 1.5 + loose), armPath(b, 1, 1, 1.5 + loose)]),
+            ...(s.sleeve === 'none'
+              ? []
+              : [armPath(b, -1, 1, 1.5 + loose), armPath(b, 1, 1, 1.5 + loose)]),
             torsoPath(b, hem, loose, flare, -1),
             torsoPath(b, hem, loose, flare, 1),
           ],
@@ -217,7 +235,7 @@ function layersFor(items: Garment[], b: Body): Layer[] {
 /** 服の形全体を囲む四角（写真を1枚の布として貼るのに使う） */
 function bounds(paths: string[]): { x: number; y: number; w: number; h: number } {
   const n = paths
-    .join(" ")
+    .join(' ')
     .match(/-?\d+(\.\d+)?/g)!
     .map(Number);
   const xs = n.filter((_, i) => i % 2 === 0);
@@ -233,7 +251,7 @@ const CROP = 0.72;
 const SWATCH = 26;
 
 function GarmentLayer({ layer, id, figureId }: { layer: Layer; id: string; figureId: string }) {
-  const url = usePhotoUrl(layer.texture === "none" ? undefined : layer.garment.photo);
+  const url = usePhotoUrl(layer.texture === 'none' ? undefined : layer.garment.photo);
   const color = COLORS[layer.garment.color].hex;
   const pat = `${id}-p`;
   const box = bounds(layer.paths);
@@ -243,7 +261,7 @@ function GarmentLayer({ layer, id, figureId }: { layer: Layer; id: string; figur
     <g filter={`url(#${figureId}-drop)`}>
       {url && (
         <defs>
-          {layer.texture === "swatch" ? (
+          {layer.texture === 'swatch' ? (
             <pattern id={pat} patternUnits="userSpaceOnUse" width={SWATCH} height={SWATCH}>
               <image
                 href={url}
@@ -256,9 +274,23 @@ function GarmentLayer({ layer, id, figureId }: { layer: Layer; id: string; figur
             </pattern>
           ) : (
             // 服の写真の真ん中を、袖も身ごろも続いた1枚の布として貼る
-            <pattern id={pat} patternUnits="userSpaceOnUse" x={box.x} y={box.y} width={box.w} height={box.h}>
+            <pattern
+              id={pat}
+              patternUnits="userSpaceOnUse"
+              x={box.x}
+              y={box.y}
+              width={box.w}
+              height={box.h}
+            >
               <rect width={box.w} height={box.h} fill={color} />
-              <image href={url} x={-(iw - box.w) / 2} y={-(ih - box.h) / 2} width={iw} height={ih} preserveAspectRatio="xMidYMid slice" />
+              <image
+                href={url}
+                x={-(iw - box.w) / 2}
+                y={-(ih - box.h) / 2}
+                width={iw}
+                height={ih}
+                preserveAspectRatio="xMidYMid slice"
+              />
             </pattern>
           )}
         </defs>
@@ -266,18 +298,31 @@ function GarmentLayer({ layer, id, figureId }: { layer: Layer; id: string; figur
       {layer.paths.map((d, i) => (
         <g key={i}>
           <path d={d} fill={url ? `url(#${pat})` : color} />
-          <path d={d} fill={`url(#${figureId}-shade)`} stroke="rgba(0,0,0,0.28)" strokeWidth="0.7" strokeLinejoin="round" />
+          <path
+            d={d}
+            fill={`url(#${figureId}-shade)`}
+            stroke="rgba(0,0,0,0.28)"
+            strokeWidth="0.7"
+            strokeLinejoin="round"
+          />
         </g>
       ))}
       {layer.lines?.map((d, i) => (
-        <path key={i} d={d} fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth="0.8" strokeLinecap="round" />
+        <path
+          key={i}
+          d={d}
+          fill="none"
+          stroke="rgba(0,0,0,0.22)"
+          strokeWidth="0.8"
+          strokeLinecap="round"
+        />
       ))}
     </g>
   );
 }
 
 export function OutfitFigure({ items, profile }: { items: Garment[]; profile: Profile }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const b = makeBody(profile);
   const { scale } = bodyShape(profile);
   // 頭のてっぺん（13.5）が、背の高さに合わせてどこに来るか
@@ -316,7 +361,15 @@ export function OutfitFigure({ items, profile }: { items: Garment[]; profile: Pr
       <ellipse cx={CX} cy="261" rx={(b.hp + 14) * scale} ry="5" fill="rgba(0,0,0,0.12)" />
       {profile.heightCm && (
         <g className="figure-height">
-          <line x1="8" x2={CX - 16 * scale} y1={headTop} y2={headTop} stroke="var(--figure-mark)" strokeWidth="0.6" strokeDasharray="2 2" />
+          <line
+            x1="8"
+            x2={CX - 16 * scale}
+            y1={headTop}
+            y2={headTop}
+            stroke="var(--figure-mark)"
+            strokeWidth="0.6"
+            strokeDasharray="2 2"
+          />
           <text x="8" y={headTop - 3} fontSize="8" fill="var(--figure-mark)">
             {profile.heightCm}cm
           </text>
@@ -328,19 +381,31 @@ export function OutfitFigure({ items, profile }: { items: Garment[]; profile: Pr
         <g fill={skin} stroke="rgba(0,0,0,0.15)" strokeWidth="0.6">
           <path d={armPath(b, -1, 1, 0)} />
           <path d={armPath(b, 1, 1, 0)} />
-          <path d={legsPath(b, { kind: "pants", width: "slim", length: "full" })} />
+          <path d={legsPath(b, { kind: 'pants', width: 'slim', length: 'full' })} />
           <path d={torsoPath(b, 130, 0, 0)} />
           <rect x={CX - 5} y="40" width="10" height="14" rx="4" />
           <ellipse cx={CX} cy="28" rx="12" ry="14.5" />
-          {shoePaths(b, "sneakers").map((d, i) => (
+          {shoePaths(b, 'sneakers').map((d, i) => (
             <path key={i} d={d} />
           ))}
         </g>
 
         {layersFor(items, b).map((l) => (
-          <GarmentLayer key={l.garment.id} layer={l} figureId={id} id={`${id}-${l.garment.id.replace(/[^a-zA-Z0-9]/g, "")}`} />
+          <GarmentLayer
+            key={l.garment.id}
+            layer={l}
+            figureId={id}
+            id={`${id}-${l.garment.id.replace(/[^a-zA-Z0-9]/g, '')}`}
+          />
         ))}
-        <ellipse cx={CX - 3} cy="92" rx={b.wa + 8} ry="36" fill={`url(#${id}-volume)`} pointerEvents="none" />
+        <ellipse
+          cx={CX - 3}
+          cy="92"
+          rx={b.wa + 8}
+          ry="36"
+          fill={`url(#${id}-volume)`}
+          pointerEvents="none"
+        />
       </g>
     </svg>
   );

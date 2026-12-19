@@ -1,6 +1,6 @@
 // 端末内AIのコーデ提案。種類・色・気温・目的・過去の評価から点数を付けて上位3案を選ぶ。
-import { colorHarmony, garmentLabel, paletteOf, patternBalance } from "../../domain/colors";
-import { bodyTips, type Profile } from "../../domain/profile";
+import { colorHarmony, garmentLabel, paletteOf, patternBalance } from '../../domain/colors';
+import { bodyTips, type Profile } from '../../domain/profile';
 import type {
   Feedback,
   Formality,
@@ -10,30 +10,32 @@ import type {
   Purpose,
   Season,
   Warmth,
-} from "../../domain/types";
-import { outfitKey } from "../../domain/types";
-import { MAX_OUTFITS } from "../types";
+} from '../../domain/types';
+import { outfitKey } from '../../domain/types';
+import { MAX_OUTFITS } from '../types';
 
 const PURPOSE_FORMALITY: Record<Purpose, Formality[]> = {
-  everyday: ["casual", "smart"],
-  work: ["smart", "formal"],
-  date: ["smart", "casual"],
-  outdoor: ["casual"],
-  formal: ["formal", "smart"],
+  everyday: ['casual', 'smart'],
+  work: ['smart', 'formal'],
+  date: ['smart', 'casual'],
+  outdoor: ['casual'],
+  formal: ['formal', 'smart'],
 };
 
 /** 気温に合う季節と、トップス・アウターに求める暖かさ */
 export function climateFor(temperatureC: number | undefined): {
   seasons: Season[];
-  outer: "none" | "optional" | "required";
+  outer: 'none' | 'optional' | 'required';
   warmth: Warmth;
 } {
-  if (temperatureC === undefined) return { seasons: [], outer: "optional", warmth: 2 };
-  if (temperatureC >= 25) return { seasons: ["summer"], outer: "none", warmth: 1 };
-  if (temperatureC >= 20) return { seasons: ["spring", "summer", "autumn"], outer: "none", warmth: 1 };
-  if (temperatureC >= 15) return { seasons: ["spring", "autumn"], outer: "optional", warmth: 2 };
-  if (temperatureC >= 10) return { seasons: ["spring", "autumn", "winter"], outer: "required", warmth: 2 };
-  return { seasons: ["winter"], outer: "required", warmth: 3 };
+  if (temperatureC === undefined) return { seasons: [], outer: 'optional', warmth: 2 };
+  if (temperatureC >= 25) return { seasons: ['summer'], outer: 'none', warmth: 1 };
+  if (temperatureC >= 20)
+    return { seasons: ['spring', 'summer', 'autumn'], outer: 'none', warmth: 1 };
+  if (temperatureC >= 15) return { seasons: ['spring', 'autumn'], outer: 'optional', warmth: 2 };
+  if (temperatureC >= 10)
+    return { seasons: ['spring', 'autumn', 'winter'], outer: 'required', warmth: 2 };
+  return { seasons: ['winter'], outer: 'required', warmth: 3 };
 }
 
 interface Combo {
@@ -44,26 +46,39 @@ interface Combo {
  * 手持ちの服から、着られる組み合わせを全部作る（トップス×ボトムス or ワンピース、＋アウター、＋靴）。
  * required を渡すと、その服を含む組み合わせだけを作る（買い足し候補の計算を速くするため）。
  */
-export function buildCombos(closet: GarmentInfo[], temperatureC?: number, required?: GarmentInfo): Combo[] {
-  const by = (c: GarmentInfo["category"]) => closet.filter((g) => g.category === c);
-  const tops = by("tops");
-  const bottoms = by("bottoms");
-  const onepieces = by("onepiece");
-  const outers = by("outer");
-  const shoes = by("shoes");
+export function buildCombos(
+  closet: GarmentInfo[],
+  temperatureC?: number,
+  required?: GarmentInfo,
+): Combo[] {
+  const by = (c: GarmentInfo['category']) => closet.filter((g) => g.category === c);
+  const tops = by('tops');
+  const bottoms = by('bottoms');
+  const onepieces = by('onepiece');
+  const outers = by('outer');
+  const shoes = by('shoes');
   const { outer } = climateFor(temperatureC);
 
   const req = required?.category;
-  const only = (c: GarmentInfo["category"], list: GarmentInfo[]) => (req === c ? [required!] : list);
+  const only = (c: GarmentInfo['category'], list: GarmentInfo[]) =>
+    req === c ? [required!] : list;
 
   const bases: GarmentInfo[][] = [];
-  if (req !== "onepiece") for (const t of only("tops", tops)) for (const b of only("bottoms", bottoms)) bases.push([t, b]);
-  if (req !== "tops" && req !== "bottoms") for (const o of only("onepiece", onepieces)) bases.push([o]);
+  if (req !== 'onepiece')
+    for (const t of only('tops', tops))
+      for (const b of only('bottoms', bottoms)) bases.push([t, b]);
+  if (req !== 'tops' && req !== 'bottoms')
+    for (const o of only('onepiece', onepieces)) bases.push([o]);
 
   let outerOptions: (GarmentInfo | null)[] =
-    outer === "none" ? [null] : outer === "required" && outers.length > 0 ? outers : [null, ...outers];
-  if (req === "outer") outerOptions = outer === "none" ? [] : [required!];
-  const shoeOptions: (GarmentInfo | null)[] = req === "shoes" ? [required!] : shoes.length > 0 ? shoes : [null];
+    outer === 'none'
+      ? [null]
+      : outer === 'required' && outers.length > 0
+        ? outers
+        : [null, ...outers];
+  if (req === 'outer') outerOptions = outer === 'none' ? [] : [required!];
+  const shoeOptions: (GarmentInfo | null)[] =
+    req === 'shoes' ? [required!] : shoes.length > 0 ? shoes : [null];
 
   const combos: Combo[] = [];
   for (const base of bases)
@@ -89,7 +104,11 @@ function pairKey(a: string, b: string): string {
 }
 
 export function indexFeedback(feedback: Feedback[]): FeedbackIndex {
-  const idx: FeedbackIndex = { dislikedOutfits: new Set(), likedOutfits: new Set(), pairs: new Map() };
+  const idx: FeedbackIndex = {
+    dislikedOutfits: new Set(),
+    likedOutfits: new Set(),
+    pairs: new Map(),
+  };
   for (const f of feedback) {
     (f.liked ? idx.likedOutfits : idx.dislikedOutfits).add(f.outfitKey);
     const ids = f.garmentIds;
@@ -108,7 +127,11 @@ export interface ScoredCombo {
   reasons: string[];
 }
 
-export function scoreCombo(items: GarmentInfo[], request: OutfitRequest, fb: FeedbackIndex): ScoredCombo {
+export function scoreCombo(
+  items: GarmentInfo[],
+  request: OutfitRequest,
+  fb: FeedbackIndex,
+): ScoredCombo {
   const reasons: string[] = [];
   let score = 0;
 
@@ -126,14 +149,19 @@ export function scoreCombo(items: GarmentInfo[], request: OutfitRequest, fb: Fee
   const climate = climateFor(request.temperatureC);
   if (climate.seasons.length > 0) {
     const off = items.filter(
-      (g) => g.category !== "shoes" && g.seasons.length > 0 && !g.seasons.some((s) => climate.seasons.includes(s)),
+      (g) =>
+        g.category !== 'shoes' &&
+        g.seasons.length > 0 &&
+        !g.seasons.some((s) => climate.seasons.includes(s)),
     );
     score -= off.length * 1.5;
-    const main = items.find((g) => g.category === "tops" || g.category === "onepiece");
+    const main = items.find((g) => g.category === 'tops' || g.category === 'onepiece');
     if (main) score -= Math.abs(main.warmth - climate.warmth) * 0.75;
-    const outer = items.find((g) => g.category === "outer");
+    const outer = items.find((g) => g.category === 'outer');
     if (outer && request.temperatureC !== undefined) {
-      reasons.push(`気温${request.temperatureC}℃なので、${outer.subType || "アウター"}を重ねています。脱いでもまとまる組み合わせです。`);
+      reasons.push(
+        `気温${request.temperatureC}℃なので、${outer.subType || 'アウター'}を重ねています。脱いでもまとまる組み合わせです。`,
+      );
     }
   }
 
@@ -148,20 +176,28 @@ export function scoreCombo(items: GarmentInfo[], request: OutfitRequest, fb: Fee
   const key = outfitKey(items.map((g) => g.id));
   if (fb.likedOutfits.has(key)) {
     score += 1.5;
-    reasons.push("前に「好き」を付けた組み合わせです。");
+    reasons.push('前に「好き」を付けた組み合わせです。');
   }
   let pairScore = 0;
   for (let i = 0; i < items.length; i++)
-    for (let j = i + 1; j < items.length; j++) pairScore += fb.pairs.get(pairKey(items[i].id, items[j].id)) ?? 0;
+    for (let j = i + 1; j < items.length; j++)
+      pairScore += fb.pairs.get(pairKey(items[i].id, items[j].id)) ?? 0;
   score += Math.max(-3, Math.min(3, pairScore * 0.5));
 
   // 最近着た服は少し後回し（昨日と同じ服にならないように。靴は毎日でもよいので数えない）
   score -= recentWearPenalty(items, request.recentlyWorn);
 
   // 自由記述の好み（端末内AIは簡単なキーワードだけ見る）
-  const pref = request.preference ?? "";
-  if (/明る|華やか|派手/.test(pref) && items.some((g) => !["black", "gray", "navy", "brown"].includes(g.color))) score += 0.5;
-  if (/落ち着|シック|地味|モノトーン/.test(pref) && items.every((g) => ["black", "white", "gray", "navy"].includes(g.color)))
+  const pref = request.preference ?? '';
+  if (
+    /明る|華やか|派手/.test(pref) &&
+    items.some((g) => !['black', 'gray', 'navy', 'brown'].includes(g.color))
+  )
+    score += 0.5;
+  if (
+    /落ち着|シック|地味|モノトーン/.test(pref) &&
+    items.every((g) => ['black', 'white', 'gray', 'navy'].includes(g.color))
+  )
     score += 0.5;
 
   reasons.push(...stylingTips(items));
@@ -169,12 +205,15 @@ export function scoreCombo(items: GarmentInfo[], request: OutfitRequest, fb: Fee
 }
 
 /** 直近に着た服ほど大きく引く（1件目=昨日相当 1.0、2件目 0.6、3件目 0.3）。靴は除く */
-export function recentWearPenalty(items: GarmentInfo[], recent: OutfitRequest["recentlyWorn"]): number {
+export function recentWearPenalty(
+  items: GarmentInfo[],
+  recent: OutfitRequest['recentlyWorn'],
+): number {
   if (!recent?.length) return 0;
   const weights = [1, 0.6, 0.3];
   let penalty = 0;
   for (const g of items) {
-    if (g.category === "shoes") continue;
+    if (g.category === 'shoes') continue;
     const idx = recent.findIndex((r) => r.garmentIds.includes(g.id));
     if (idx >= 0 && idx < weights.length) penalty += weights[idx];
   }
@@ -184,37 +223,41 @@ export function recentWearPenalty(items: GarmentInfo[], recent: OutfitRequest["r
 /** 袖・裾などの着こなしのコツ（種類の名前から判断） */
 export function stylingTips(items: GarmentInfo[]): string[] {
   const tips: string[] = [];
-  const top = items.find((g) => g.category === "tops");
-  const bottom = items.find((g) => g.category === "bottoms");
-  const outer = items.find((g) => g.category === "outer");
+  const top = items.find((g) => g.category === 'tops');
+  const bottom = items.find((g) => g.category === 'bottoms');
+  const outer = items.find((g) => g.category === 'outer');
   const has = (g: GarmentInfo | undefined, re: RegExp) => !!g && re.test(g.subType);
 
   if (top && has(bottom, /ワイド|スカート|フレア/)) {
-    tips.push(`ボトムスにボリュームがあるので、${top.subType || "トップス"}の裾は前だけ入れるとバランスが取りやすいです。`);
+    tips.push(
+      `ボトムスにボリュームがあるので、${top.subType || 'トップス'}の裾は前だけ入れるとバランスが取りやすいです。`,
+    );
   } else if (top && has(bottom, /スキニー|スリム|テーパード/)) {
-    tips.push(`細身のボトムスなので、${top.subType || "トップス"}は外に出してゆるさを足すと今っぽく見えます。`);
+    tips.push(
+      `細身のボトムスなので、${top.subType || 'トップス'}は外に出してゆるさを足すと今っぽく見えます。`,
+    );
   }
   // 「Tシャツ」は袖をまくる対象にしない
   const shirt = /(?<![TＴロ])シャツ|ブラウス/;
   if (has(top, shirt) && outer) {
-    tips.push("アウターの袖を少しまくって、シャツの袖口をのぞかせると軽く見えます。");
+    tips.push('アウターの袖を少しまくって、シャツの袖口をのぞかせると軽く見えます。');
   } else if (has(top, shirt)) {
-    tips.push("シャツの袖を2回ほどまくると、こなれた印象になります。");
+    tips.push('シャツの袖を2回ほどまくると、こなれた印象になります。');
   }
-  if (has(top, /ニット|セーター|スウェット|パーカー/) && bottom && bottom.formality !== "casual") {
-    tips.push("カジュアルなトップスにきれいめのボトムスを合わせて、ほどよく大人っぽくしています。");
+  if (has(top, /ニット|セーター|スウェット|パーカー/) && bottom && bottom.formality !== 'casual') {
+    tips.push('カジュアルなトップスにきれいめのボトムスを合わせて、ほどよく大人っぽくしています。');
   }
-  if (bottom && has(bottom, /デニム|ジーンズ/) && items.some((g) => g.category === "shoes")) {
-    tips.push("デニムの裾は靴に少しかかる長さか、1回ロールアップすると足元がすっきりします。");
+  if (bottom && has(bottom, /デニム|ジーンズ/) && items.some((g) => g.category === 'shoes')) {
+    tips.push('デニムの裾は靴に少しかかる長さか、1回ロールアップすると足元がすっきりします。');
   }
   return tips;
 }
 
 function titleFor(items: GarmentInfo[]): string {
   return items
-    .filter((g) => g.category !== "shoes")
+    .filter((g) => g.category !== 'shoes')
     .map((g) => garmentLabel(g))
-    .join(" × ");
+    .join(' × ');
 }
 
 /** 似た案ばかりにならないように、服がかぶる案は後回しにしながら上位を選ぶ */
@@ -228,7 +271,10 @@ export function pickDiverse(scored: ScoredCombo[], n: number): ScoredCombo[] {
     let bestVal = -Infinity;
     for (let i = 0; i < remaining.length; i++) {
       // 靴は持っている数が少ないので軽めに数える（それでも3案とも同じ靴にはなりにくくする）
-      const overlap = remaining[i].items.reduce((s, g) => s + (used.get(g.id) ?? 0) * (g.category === "shoes" ? 0.5 : 1), 0);
+      const overlap = remaining[i].items.reduce(
+        (s, g) => s + (used.get(g.id) ?? 0) * (g.category === 'shoes' ? 0.5 : 1),
+        0,
+      );
       const val = remaining[i].score - overlap * 1.2;
       if (val > bestVal) {
         bestVal = val;
@@ -261,6 +307,12 @@ export function suggestOutfitsLocal(
   return pickDiverse(scored, MAX_OUTFITS).map((s) => {
     const ids = s.items.map((g) => g.id);
     const explanation = [...s.reasons, ...bodyTips(s.items, profile)];
-    return { key: outfitKey(ids), garmentIds: ids, title: titleFor(s.items), explanation, score: s.score };
+    return {
+      key: outfitKey(ids),
+      garmentIds: ids,
+      title: titleFor(s.items),
+      explanation,
+      score: s.score,
+    };
   });
 }

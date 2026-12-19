@@ -2,7 +2,7 @@
 // 3Dでは前は写真、背中は見本で、脇で写真から見本へ少しずつ切り替える。そこで柄がずれると、しまが二重にぼやける。
 // 写真の服は平らに置かれていないので柄は少しずつ曲がっていて、見本を取ったところで合わせただけでは脇でずれる。
 // そこで脇に近いところで、写真の柄と見本の柄がいちばん重なるずらし方を測って直す。
-import type { Rgba } from "./tile";
+import type { Rgba } from './tile';
 
 /**
  * whole の座標から見本の座標への対応の表。whole の横を cols 等分した列のまん中（u = (k + 0.5) / cols）と、
@@ -33,7 +33,11 @@ export function gridAt(g: AlignGrid, u: number, v: number): [number, number] {
   const at = (kk: number, jj: number, c: number) => g.uv[(jj * g.cols + kk) * 2 + c];
   const out: [number, number] = [0, 0];
   for (let c = 0; c < 2; c++)
-    out[c] = lerp(lerp(at(k, j, c), at(k + 1, j, c), s), lerp(at(k, j + 1, c), at(k + 1, j + 1, c), s), t);
+    out[c] = lerp(
+      lerp(at(k, j, c), at(k + 1, j, c), s),
+      lerp(at(k, j + 1, c), at(k + 1, j + 1, c), s),
+      t,
+    );
   return out;
 }
 
@@ -41,7 +45,8 @@ export function gridAt(g: AlignGrid, u: number, v: number): [number, number] {
 function sampler(img: Rgba, repeat: boolean) {
   const { width: w, height: h, data } = img;
   const lum = new Float32Array(w * h);
-  for (let i = 0; i < lum.length; i++) lum[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+  for (let i = 0; i < lum.length; i++)
+    lum[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
   return (u: number, v: number) => {
     const fu = repeat ? frac(u) : clamp(u, 0, 1);
     const fv = repeat ? frac(v) : clamp(v, 0, 1);
@@ -68,7 +73,12 @@ function centered(a: Float32Array): { a: Float32Array; aa: number } {
  * 柄がくり返すと、よく重なるずらし方がいくつもあるので、点ごとに選ぶと柄1つ分とびとびになる。となりとの差を数えると、
  * 写真の柄が少しずつ曲がっているのを追いかけられる。測れなかった点（undefined）は、となりの点につられる
  */
-function track(curves: (Float32Array | undefined)[], steps: number, jump: number, prior: number): number[] {
+function track(
+  curves: (Float32Array | undefined)[],
+  steps: number,
+  jump: number,
+  prior: number,
+): number[] {
   const shift = (q: number) => (q < steps / 2 ? q : q - steps) / steps;
   const gap = (a: number, b: number) => {
     const d = Math.abs(a - b);
@@ -168,7 +178,8 @@ export function alignGrid(
       const vb = clamp(vc + half, 0.03, 0.97);
       const pts: [number, number][] = [];
       for (let a = 0; a < SU; a++)
-        for (let b = 0; b < SV; b++) pts.push([lerp(ua, ub, (a + 0.5) / SU), lerp(va, vb, (b + 0.5) / SV)]);
+        for (let b = 0; b < SV; b++)
+          pts.push([lerp(ua, ub, (a + 0.5) / SU), lerp(va, vb, (b + 0.5) / SV)]);
       return {
         mid: (va + vb) / 2,
         P: centered(Float32Array.from(pts, ([u, v]) => photo(u, v))),
@@ -202,9 +213,20 @@ export function alignGrid(
       return top < 0.25 || top - low < 0.2 ? undefined : c;
     };
     // 縦のずれを追いかけてから、それに合わせて横のずれを追いかける（ボーダーは横にずらしても変わらないので、横はずらさない）
-    const dv = track(windows.map((w) => curve(w, (q) => [0, shiftOf(q)])), STEPS, JUMP, PRIOR);
-    const du = track(windows.map((w, j) => curve(w, (q) => [shiftOf(q), dv[j]])), STEPS, JUMP, PRIOR);
-    const smooth3 = (a: number[]) => a.map((x, i) => (i === 0 || i === a.length - 1 ? x : (a[i - 1] + x + a[i + 1]) / 3));
+    const dv = track(
+      windows.map((w) => curve(w, (q) => [0, shiftOf(q)])),
+      STEPS,
+      JUMP,
+      PRIOR,
+    );
+    const du = track(
+      windows.map((w, j) => curve(w, (q) => [shiftOf(q), dv[j]])),
+      STEPS,
+      JUMP,
+      PRIOR,
+    );
+    const smooth3 = (a: number[]) =>
+      a.map((x, i) => (i === 0 || i === a.length - 1 ? x : (a[i - 1] + x + a[i + 1]) / 3));
     // 上下のはしの窓は、写真の外に出ないように内へ寄せてあるので、測ったところ（窓のまん中）から表の縦の点へ直す
     // （はしは、となりとの傾きで少しだけのばす）
     const mids = windows.map((w) => w.mid);
@@ -220,7 +242,8 @@ export function alignGrid(
   for (let j = 0; j < rows; j++)
     for (let k = 0; k < cols; k++) {
       const w = smooth(((k + 0.5) / cols - 0.4) / 0.2);
-      for (let c = 0; c < 2; c++) uv[(j * cols + k) * 2 + c] += lerp(shifts[0][c][j], shifts[1][c][j], w);
+      for (let c = 0; c < 2; c++)
+        uv[(j * cols + k) * 2 + c] += lerp(shifts[0][c][j], shifts[1][c][j], w);
     }
   return { cols, rows, uv };
 }
