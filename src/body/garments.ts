@@ -1435,8 +1435,12 @@ function upperPiece(
       if (sleeve > 0.1) return k >= 0 ? Math.min(c, sleeve - k) : c;
       // 袖なし：腕の骨の重みがまん中くらいのところで切る。重みは肩先からわきの下までなめらかに変わるので、
       // 位置で切るより袖ぐりの線がなめらかになり、わきにぎざぎざやひらひらが残らない。
-      // ゆとりの大きいベストは、わきで布が折れ重なりやすいので、少し内側で切る
-      return Math.min(c, ((opts.ease < 0.024 ? 0.6 : 0.4) - mesh.parts[i * 4 + 1]) * 0.06);
+      // ゆとりの大きいベストは、わきで布が折れ重なりやすいので少し内側で切り、上へ行くほど肩先までのせる
+      const edge =
+        opts.ease < 0.024
+          ? 0.6
+          : lerp(0.4, 0.62, smooth((pos[i * 3 + 1] - m.shoulderY + 0.025) / 0.04));
+      return Math.min(c, (edge - mesh.parts[i * 4 + 1]) * 0.06);
     },
     ease: (i, up) => {
       const y = pos[i * 3 + 1];
