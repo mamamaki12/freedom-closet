@@ -1537,7 +1537,11 @@ function upperPiece(
               const arm = Math.abs(q[0] + (d[0] * (y - q[1])) / Math.min(-0.2, d[1]));
               // 肩に近いところは、そのまま
               const near = 1 - smooth((m.shoulderY - y - 0.015) / 0.025);
-              const limit = arm - (opts.puffy ? 0.014 : 0.006) + 0.05 * near;
+              // 体が太くて腕に近い体型でも、下着より内側へは入れない
+              const limit = Math.max(
+                arm - (opts.puffy ? 0.014 : 0.006) + 0.05 * near,
+                Math.abs(pos[i * 3]) + 0.004,
+              );
               const x = Math.abs(p[i * 3]);
               if (x > limit) p[i * 3] *= limit / x;
             }
@@ -1680,14 +1684,96 @@ function matchNormals(sheets: THREE.BufferGeometry[], y: number, cz: number) {
 /** 上下2枚の布を、つなぎ目から上に少しだけ重ねる長さ */
 const LAP = 0.006;
 
+/** 切り口の輪に、布をぴんと渡した形（おしりのまん中や脚のつけ根のくぼみに、布を沿わせない） */
+function tautRing(rim: [number, number][], y: number, m: Marks): Ring | undefined {
+  const cz = m.torsoCz(y);
+  const hull = convexHull(rim.map(([x, z]): [number, number] => [x, z - cz]));
+  if (hull.length < 3) return undefined;
+  return (x, dz) => {
+    const own = Math.hypot(x, dz) || 1;
+    return rayToHull(hull, x / own, dz / own);
+  };
+}
+
+/** 高さごとの、布をぴんと渡した輪（その高さの近くの点から作る） */
+function tautRings(
+  verts: Iterable<number>,
+  at: (i: number) => [number, number, number],
+  m: Marks,
+): (y: number) => Ring | undefined {
+  const STEP = 0.005;
+  const slices = new Map<number, [number, number][]>();
+  for (const i of verts) {
+    const [x, y, z] = at(i);
+    const k = Math.round(y / STEP);
+    for (const q of [k - 1, k, k + 1]) {
+      const list = slices.get(q);
+      if (list) list.push([x, z]);
+      else slices.set(q, [[x, z]]);
+    }
+  }
+  const rings = new Map([...slices].map(([k, pts]) => [k, tautRing(pts, k * STEP, m)]));
+  return (y) => rings.get(Math.round(y / STEP));
+}
+
 /**
- * 下の布の重ねしろ（高さ y のすぐ下から上）を、上の布の内側へ入れる。腰の後ろは上へ行くほど細いので、
+ * 上の布（胴）のつなぎ目の近くを、下の布と段にならないように整える。
+ * おしりのまん中などのくぼみは、高さごとに布をぴんと渡して埋め（くぼみの中で布が折り重なって、縦の筋に見えるため）、
+ * つなぎ目では、下の布（重ね着で外へ押し出されていることがある）の太さまで広げる
+ */
+function fillToHem(upper: THREE.BufferGeometry, lower: THREE.BufferGeometry, y: number, m: Marks) {
+  const TOP = 0.1;
+  const pos = upper.getAttribute('position');
+  const nrm = upper.getAttribute('normal');
+  const verts = [...new Set(upper.getIndex()!.array.slice(0, upper.groups[2].start))].filter(
+    (i) => pos.getY(i) < y + TOP,
+  );
+  const taut = tautRings(verts, (i) => [pos.getX(i), pos.getY(i), pos.getZ(i)], m);
+  const low = lower.getAttribute('position');
+  const below: [number, number][] = [];
+  for (let i = 0; i < low.count; i++)
+    if (Math.abs(low.getY(i) - y + 0.006) < 0.003) below.push([low.getX(i), low.getZ(i)]);
+  const hem = tautRing(below, y, m);
+  for (const i of verts) {
+    const up = pos.getY(i) - y;
+    const cz = m.torsoCz(pos.getY(i));
+    const [x, dz] = [pos.getX(i), pos.getZ(i) - cz];
+    const own = Math.hypot(x, dz);
+    if (own < 1e-6) continue;
+    const fill =
+      Math.max(0, (taut(pos.getY(i))?.(x, dz) ?? 0) - own) *
+      (1 - smooth((up - TOP * 0.6) / (TOP * 0.4)));
+    const wide = Math.max(0, (hem?.(x, dz) ?? 0) - own - fill) * (1 - smooth(up / 0.07));
+    const k = 1 + (fill + wide) / own;
+    pos.setX(i, x * k);
+    pos.setZ(i, cz + dz * k);
+    // くぼみの壁だったところは横を向いているので、外へ向け直す
+    const turn = smooth((fill - 0.0005) / 0.002);
+    const n = new THREE.Vector3().fromBufferAttribute(nrm, i);
+    n.lerp(new THREE.Vector3(x / own, n.y * 0.5, dz / own), turn).normalize();
+    nrm.setXYZ(i, n.x, n.y, n.z);
+  }
+  // くぼみの中で折り返していた三角形は、平らに伸ばすと裏返って重なる。上に表の布があるので、つぶして消す
+  const index = upper.getIndex()!;
+  const near = new Set(verts);
+  const [a, b, c] = [0, 0, 0].map(() => new THREE.Vector3());
+  for (let k = 0; k < upper.groups[2].start; k += 3) {
+    const t = [0, 1, 2].map((q) => index.getX(k + q));
+    if (!t.every((i) => near.has(i))) continue;
+    [a, b, c].forEach((v, q) => v.fromBufferAttribute(pos, t[q]));
+    const face = b.clone().sub(a).cross(c.clone().sub(a));
+    if (face.x * a.x + face.z * (a.z - m.torsoCz(a.y)) < 0) index.setXYZ(k, t[0], t[0], t[0]);
+  }
+}
+
+/**
+ * 下の布の重ねしろ（高さ y より上）を、上の布の内側へ入れる。腰の後ろは上へ行くほど細いので、
  * 同じ太さのままだと外へはみ出して、小さな段に見える。面の向きは変えない（陰の帯を作らない）
  */
 function tuckLap(g: THREE.BufferGeometry, y: number, cz: number) {
   const pos = g.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
-    const up = pos.getY(i) - y + 0.003;
+    const up = pos.getY(i) - y;
     if (up <= 0) continue;
     const [x, dz] = [pos.getX(i), pos.getZ(i) - cz];
     const k = 1 - (1.3 * up) / Math.max(0.03, Math.hypot(x, dz));
@@ -1814,6 +1900,8 @@ function skirtPiece(
         // スカートの形の、つなぎ目の高さでの太さ
         const shape = new Layers(m.torsoCz);
         shape.add(p, mesh.index, () => true);
+        const hemAt = opts.hemY + 0.015;
+        const drop = join.y - hemAt;
         for (let i = 0; i < p.length; i += 3) {
           const down = join.y - p[i + 1];
           const cz = m.torsoCz(p[i + 1]);
@@ -1823,11 +1911,13 @@ function skirtPiece(
           const ring = join.ring(x, dz);
           const gap = ring - shape.outer(x, join.y, m.torsoCz(join.y) + dz);
           // つなぎ目のすぐ下は同じ太さのままほぼまっすぐ落とし（おしりの下や脚のつけ根の形を拾わない）、
-          // その下はスカートの広がり方のまま、太さの差だけ少しずつ減らす
+          // そこからすその太さまで、だんだん広がる1本の線でつなぐ（途中で急に広がると、腰の横に角が出る）
           const straight = ring - (down < 0 ? 0.0015 * smooth(-down / LAP) : 0.03 * down);
-          const below = Math.max(own + gap * (1 - smooth(down / 0.3)), ring - 0.08 * down);
+          const end = shape.outer(x, hemAt, m.torsoCz(hemAt) + dz);
+          const wide = Math.max(end + gap * (1 - smooth(drop / 0.3)), ring - 0.08 * drop);
+          const t = clamp(down / drop, 0, 1.1);
           const k = smooth((down - 0.04) / 0.16);
-          const r = lerp(straight, below, k);
+          const r = down < 0 ? straight : ring + (wide - ring) * t ** 1.4;
           p[i] = (x / own) * r;
           p[i + 2] = lerp(m.torsoCz(join.y), cz, k) + (dz / own) * r;
         }
@@ -1836,6 +1926,22 @@ function skirtPiece(
         from: join ? join.y : m.hipY,
         gap: join ? 0.007 : 0.003,
       });
+      // 左右の太ももに押された前のまん中が、へこまないように
+      if (join) {
+        const taut = tautRings(
+          Array(p.length / 3).keys(),
+          (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
+          m,
+        );
+        for (let i = 0; i < p.length; i += 3) {
+          const cz = m.torsoCz(p[i + 1]);
+          const [x, dz] = [p[i], p[i + 2] - cz];
+          const own = Math.hypot(x, dz);
+          const k = Math.max(1, (taut(p[i + 1])?.(x, dz) ?? 0) / Math.max(own, 1e-6));
+          p[i] = x * k;
+          p[i + 2] = cz + dz * k;
+        }
+      }
     },
     // 下に向かって少し広がる
     ease: (i) => opts.ease + Math.max(0, m.hipY - pos[i * 3 + 1]) * opts.flare,
@@ -2201,7 +2307,7 @@ export function garmentPieces(
       const upper = upperPiece(ctx, { ...up, cutY, photoRect: [bu0, v, bu1, 1] });
       if (!upper.length) return [];
       const { rim, photoX, swatchPlane } = upper[0].geometry.userData;
-      const ring = hemRing(rim, cutY, m);
+      const ring = tautRing(rim, cutY, m);
       const lower =
         ring &&
         skirtPiece(ctx, {
@@ -2223,6 +2329,7 @@ export function garmentPieces(
           },
         });
       if (!lower) return upper;
+      fillToHem(upper[0].geometry, lower.geometry, cutY, m);
       matchNormals([upper[0].geometry, lower.geometry], cutY, m.torsoCz(cutY));
       tuckLap(lower.geometry, cutY, m.torsoCz(cutY));
       return [...upper, lower];
