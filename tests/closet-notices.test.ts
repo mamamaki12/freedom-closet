@@ -28,7 +28,7 @@ describe('closetNotices', () => {
     });
     expect(noticeSummary(backup, 0)).toEqual({ title: 'バックアップを書き出しましょう' });
     const review = closetNotices({ backupReminder: null, reviewCount: 3, reviewFilterOn: false });
-    expect(noticeSummary(review, 3)).toEqual({ title: '確認したい服が3着あります' });
+    expect(noticeSummary(review, 3)).toEqual({ title: '確認したい服 3着' });
   });
   it('「確認したい」で絞り込んでいる間は、確認したい服のお知らせを出さない', () => {
     expect(closetNotices({ backupReminder: null, reviewCount: 3, reviewFilterOn: true })).toEqual(

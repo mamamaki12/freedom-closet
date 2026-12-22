@@ -110,7 +110,7 @@ export class ClaudeAI implements ClosetAI {
   async suggestOutfits(input: OutfitInput, options?: { signal?: AbortSignal }): Promise<Outfit[]> {
     const r: OutfitsResult = await this.post(
       'outfits',
-      input,
+      trimmed(input),
       (v) => outfitsResultSchema.parse(v),
       options?.signal,
     );
@@ -123,7 +123,7 @@ export class ClaudeAI implements ClosetAI {
   ): Promise<PurchaseSuggestion[]> {
     const r: PurchasesResult = await this.post(
       'purchases',
-      input,
+      trimmed(input),
       (v) => purchasesResultSchema.parse(v),
       options?.signal,
     );
@@ -133,6 +133,17 @@ export class ClaudeAI implements ClosetAI {
       .map((s) => ({ ...s, matchesWith: s.matchesWith.filter((id) => ids.has(id)) }))
       .slice(0, MAX_PURCHASES);
   }
+}
+
+/**
+ * 中継サーバーが受け取れる件数（schemas.ts）に収める。多すぎると断られて提案が出なくなるため、
+ * 評価は新しい200件、「もう見せた案」は新しい30件だけ送る（それより前の案は、受け取ったあとに除く）
+ */
+function trimmed<T extends OutfitInput | PurchaseInput>(input: T): T {
+  const feedback = [...input.feedback].sort((a, b) => b.at - a.at).slice(0, 200);
+  const { request } = input;
+  if (!('exclude' in request) || !request.exclude) return { ...input, feedback };
+  return { ...input, feedback, request: { ...request, exclude: request.exclude.slice(-30) } };
 }
 
 /** 中継サーバーに合言葉を送るヘッダー。日本語の合言葉も送れるよう、URLの形に直して入れる */

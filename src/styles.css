@@ -613,7 +613,8 @@ ul.more-body li + li {
 /* 保存ボタンは、下のタブのすぐ上に固定して、いつでも押せるようにする */
 .sticky-actions {
   position: sticky;
-  bottom: calc(58px + var(--undo-lift, 0px) + env(safe-area-inset-bottom));
+  /* 下のタブ（約56px）に少しもぐらせて、間から下の内容がのぞかないようにする */
+  bottom: calc(54px + var(--undo-lift, 0px) + env(safe-area-inset-bottom));
   display: flex;
   gap: 8px;
   background: var(--panel);
@@ -1707,7 +1708,7 @@ p[role='status']:empty {
   }
 }
 
-/* --- 買い足し：「手持ち6着と合わせられる」の1行。押すと服の名前を全部見せる --- */
+/* --- 買い足し：「手持ち6着と合う」の1行。押すと服の名前を全部見せる --- */
 .matches {
   margin-top: 4px;
   border-radius: 10px;

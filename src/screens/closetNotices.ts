@@ -37,7 +37,7 @@ export function noticeSummary(
       title:
         kinds[0] === 'backup'
           ? 'バックアップを書き出しましょう'
-          : `確認したい服が${reviewCount}着あります`,
+          : `確認したい服 ${reviewCount}着`,
     };
   }
   return {

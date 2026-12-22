@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ClaudeAI, sanitizeOutfits } from '../src/ai/claude';
 import { withFallback } from '../src/ai';
 import type { ClosetAI } from '../src/ai/types';
+import { outfitsRequestSchema } from '../src/ai/schemas';
 import { g } from './fixtures';
 
 const closet = [
@@ -158,6 +159,29 @@ describe('ClaudeAI（合言葉・名前の長さ）', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('評価や「もう見せた案」が多くても、中継サーバーが受け取れる件数にして送る', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ outfits: [] })));
+    const ai = new ClaudeAI('', fetchMock as unknown as typeof fetch);
+    await ai.suggestOutfits({
+      closet,
+      request: {
+        mustInclude: [],
+        purpose: 'everyday',
+        exclude: Array.from({ length: 40 }, (_, i) => `k${i}`),
+      },
+      feedback: Array.from({ length: 250 }, (_, i) => ({
+        outfitKey: `k${i}`,
+        garmentIds: ['t1'],
+        liked: true,
+        at: i,
+      })),
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const sent = outfitsRequestSchema.parse(JSON.parse(init.body as string));
+    expect(sent.request.exclude?.at(-1)).toBe('k39');
+    expect(sent.feedback[0].at).toBe(249);
   });
 });
 
