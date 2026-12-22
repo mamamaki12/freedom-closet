@@ -253,12 +253,17 @@ function stepFor(n: number): number {
   return s;
 }
 
+const seasonOf = (d: Date): Season =>
+  (['winter', 'spring', 'summer', 'autumn'] as const)[Math.floor(((d.getMonth() + 1) % 12) / 3)];
+
 export function suggestPurchasesLocal(
   closet: GarmentInfo[],
   request: PurchaseRequest,
   feedback: Feedback[],
   profile: Profile = {},
+  today = new Date(),
 ): PurchaseSuggestion[] {
+  const season = seasonOf(today);
   const fb = indexFeedback(feedback);
   const hasShoes = closet.some((g) => g.category === 'shoes');
   const before = hasShoes ? 0 : goodCombos(closet, fb).count;
@@ -321,7 +326,10 @@ export function suggestPurchasesLocal(
         matchesWith,
         // 持っていない種類を優先し、同じ種類が多いほど下げる
         wish: wishScore(basic, color, wish),
-        rank: gained + (sameCategory === 0 ? 3 : 0) - sameCategory * 0.5,
+        // 今の季節に着られない服は後ろへ（冬に T シャツや短いパンツを先に勧めない）
+        rank:
+          (gained + (sameCategory === 0 ? 3 : 0)) * (basic.seasons.includes(season) ? 1 : 0.3) -
+          sameCategory * 0.5,
       });
     }
   }
