@@ -140,7 +140,9 @@ export async function garmentTextures(
     // すその丸みやえりのくぼみで空く部分が出ないようにする。
     // ただし、服の高さの 4 分の 3 より短い列（ワンピースのすその広がり・袖）は伸ばさない（模様が縦に流れて見えるため）。
     // 空いたところは、あとでまわりの服の色で埋める
-    const [rawTop, bottom] = columnSpans(mask!, w, x0, x1, y0, y1);
+    const [rawTop] = columnSpans(mask!, w, x0, x1, y0, y1);
+    // 下端は、背景を外す前の切り抜きで測る（外したときに裾が欠けると、となりの列と伸ばし方が変わり、ロゴの字がずれるため）
+    const [, bottom] = columnSpans(outline!, w, x0, x1, y0, y1);
     // 上に着る服は、首のところ（えり・ハンガー・えりぐりから見える裏）を肩の線で切る
     const top = kind === 'upper' ? shoulderTop(rawTop, plan.bodyU) : rawTop;
     spans = [top, bottom];
@@ -255,6 +257,10 @@ export async function garmentTextures(
   };
   await breathe();
   const swatch = swatchOf(bodySq);
+  // 無地の服は、胴（写真を1枚貼る）と袖・えり（見本を敷き詰める）が同じ色になるように、見本の色を胴の色へそろえる
+  // （写真の明るいところから見本を取ると、袖ぐりを境に色が変わって、エプロンを重ねたように見える）
+  const shift =
+    ok && opts.solid ? matchTone(swatch.canvas, swatch.tile, wctx, plan.bodyU) : [0, 0, 0];
   await breathe();
   const sleeve = sleeveSq ? swatchOf(sleeveSq) : undefined;
   bmp.close();
@@ -376,7 +382,7 @@ export async function garmentTextures(
           .padStart(2, '0'),
       )
       .join('')}`;
-  const tone = ok && bodySq.mean ? hex(bodySq.mean) : undefined;
+  const tone = ok && bodySq.mean ? hex(bodySq.mean.map((v, c) => v + shift[c])) : undefined;
   const tex = (c: HTMLCanvasElement) => {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -397,6 +403,32 @@ export async function garmentTextures(
     highNeck:
       !!outline && kind === 'upper' && neckHeight(outline, w, plan.box, plan.bodyU) > HIGH_NECK,
   };
+}
+
+/** 見本の平均の色を、1枚貼る用の写真の胴の色（中央値）へそろえる。ずらした量を返す（ちがいすぎる色は、別の生地なのでそのまま） */
+function matchTone(
+  canvas: HTMLCanvasElement,
+  tile: { data: Uint8ClampedArray },
+  whole: CanvasRenderingContext2D,
+  [u0, u1]: [number, number],
+): number[] {
+  const { width: W, height: H } = whole.canvas;
+  const x = Math.floor(u0 * W);
+  const cloth = whole.getImageData(x, H * 0.2, Math.max(1, Math.ceil(u1 * W) - x), H * 0.6).data;
+  const mid = (d: ArrayLike<number>, c: number) => {
+    const v = new Uint8Array(d.length / 4);
+    for (let i = 0; i < v.length; i++) v[i] = d[i * 4 + c];
+    return v.sort()[v.length >> 1];
+  };
+  const by = [0, 1, 2].map((c) => mid(cloth, c) - mid(tile.data, c));
+  if (Math.hypot(...by) > 70) return [0, 0, 0];
+  const d = tile.data;
+  for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] += by[i % 4];
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(canvas.width, canvas.height);
+  img.data.set(d);
+  ctx.putImageData(img, 0, 0);
+  return by;
 }
 
 /**

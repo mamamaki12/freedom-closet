@@ -1164,6 +1164,8 @@ export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uin
     ring = next;
   }
   if (!solid) return out;
+  const parts: { part: number[]; u: number; v: number; open: boolean; logo: boolean; box: Box }[] =
+    [];
   for (let s0 = 0; s0 < n; s0++) {
     if (like[s0] < 2 || seen[s0]) continue;
     const part = [s0];
@@ -1171,9 +1173,16 @@ export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uin
     let sumX = 0;
     let sumY = 0;
     let open = false; // 外した背景や、切り抜きの外につながっているか
+    const b: Box = [w, 0, h, 0];
     for (let q = 0; q < part.length; q++) {
-      sumX += part[q] % w;
-      sumY += Math.floor(part[q] / w);
+      const x = part[q] % w;
+      const y = Math.floor(part[q] / w);
+      sumX += x;
+      sumY += y;
+      b[0] = Math.min(b[0], x);
+      b[1] = Math.max(b[1], x);
+      b[2] = Math.min(b[2], y);
+      b[3] = Math.max(b[3], y);
       around(part[q], (j) => {
         if (!out[j]) open = true;
         if (like[j] < 2 || seen[j]) return;
@@ -1185,9 +1194,29 @@ export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uin
     const u = (sumX / part.length - box[0]) / (box[1] - box[0]);
     const v = (sumY / part.length - box[2]) / (box[3] - box[2]);
     const logo = !open && Math.abs(u - 0.5) < 0.2 && v > 0.12;
+    parts.push({ part, u, v, open, logo, box: b });
+  }
+  // 残す文字のすぐ横に並ぶ文字も残す（「adidas」の両はしの字だけが消えないように）
+  const reach = (box[1] - box[0]) * 0.05;
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of parts) {
+      if (p.logo || p.open || Math.abs(p.u - 0.5) > 0.35) continue;
+      p.logo = parts.some(
+        (q) =>
+          q.logo &&
+          p.box[0] - q.box[1] < reach &&
+          q.box[0] - p.box[1] < reach &&
+          p.box[2] <= q.box[3] &&
+          q.box[2] <= p.box[3],
+      );
+      grew ||= p.logo;
+    }
+  }
+  for (const { part, u, logo } of parts) {
     // 胴の脇（まっすぐ下ろした袖と胴のすき間）は大きく写ることがある。服と背景の色がはっきり違うときだけ、大きくても外す
     const far = Math.min(
-      ...cloth.map((q) => Math.hypot(...q.map((c, k) => c - bg[k][s0] / cnt[s0]))),
+      ...cloth.map((q) => Math.hypot(...q.map((c, k) => c - bg[k][part[0]] / cnt[part[0]]))),
     );
     const limit = Math.abs(u - 0.5) > 0.2 && far > 150 ? 0.08 : 0.02;
     if (part.length < area * limit && !logo) for (const i of part) out[i] = 0;

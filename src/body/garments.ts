@@ -2067,7 +2067,7 @@ function pantsPiece(
         for (const i of verts)
           p[i * 3 + 1] = lerp(p[i * 3 + 1], pos[i * 3 + 1], smooth((legT(i) - 0.85) / 0.07));
         // 細いパンツは脚の形にいくらか沿う。太いパンツのすそは、ふくらはぎと同じ太さのまま
-        const [amount, hem] = { slim: [0.8, 0], regular: [1, 0.4], wide: [1, 1] }[opts.width];
+        const [amount, hem] = { slim: [0.8, 0], regular: [1, 0.25], wide: [1, 1] }[opts.width];
         fallStraight(p, verts, legAxis(s), legT, opts.to, amount, hem);
         // まん中を越えて、反対の脚に入らないように
         const side = s === 0 ? -1 : 1;
@@ -2309,7 +2309,7 @@ export function garmentPieces(
           ? (t: number) => 0.014 + t * 0.014
           : shape.width === 'slim'
             ? () => 0.006
-            : (t: number) => 0.011 + t * 0.004;
+            : (t: number) => 0.011 - t * 0.005;
       // 長いパンツは、すそを少し広げて靴の履き口にかぶせる（靴の上に布が乗るように）
       const ease =
         to > 0.9
@@ -2322,7 +2322,7 @@ export function garmentPieces(
         to,
         ease,
         // すそが太ももからどれだけ細くなるか（ふつうの太さは、すそに向かって少し細くなる）
-        drape: shape.width === 'wide' ? 0.97 : shape.width === 'regular' ? 0.62 : 0,
+        drape: shape.width === 'wide' ? 0.97 : shape.width === 'regular' ? 0.35 : 0,
         room: to > 0.9 ? photo.shoeRoom : undefined,
         width: shape.width,
       });

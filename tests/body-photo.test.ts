@@ -91,6 +91,17 @@ describe('切り抜きに残った背景を外す', () => {
     expect(out[27 + 28 * w]).toBe(0);
   });
 
+  it('ロゴの文字が横に長く並んでいても、両はしの字を消さない', () => {
+    // 5画素ごとに並ぶ文字（x 32〜67）。はしの字は胴の真ん中から離れている
+    const letter = (x: number, y: number) =>
+      y >= 40 && y <= 45 && x >= 32 && x <= 67 && (x - 32) % 5 < 4;
+    const img = shot(w, w, (x, y) => (letter(x, y) ? gray : paint(navy)(x, y)));
+    const small = maskOf(w, w, (x, y) => tee(x, y) && x >= 25 && x <= 74);
+    const out = dropBackground(img, small, true);
+    for (const x of [33, 48, 63]) expect(out[x + 42 * w]).toBe(1);
+    expect(out[27 + 28 * w]).toBe(0);
+  });
+
   it('柄のある服の、背景に似た色の柄は消さない', () => {
     const out = dropBackground(shot(w, w, paint(gray)), mask, false);
     expect(out[50 + 50 * w]).toBe(1);
