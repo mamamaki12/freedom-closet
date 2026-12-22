@@ -72,6 +72,8 @@ type Sheet =
 export function App() {
   const [tab, setTab] = useState<Tab>('closet');
   const [garments, setGarments] = useState<Garment[]>([]);
+  /** 保存データを読み終えたか（読む前に「まずは服を登録しましょう」が一瞬出ないように） */
+  const [loaded, setLoaded] = useState(false);
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [wears, setWears] = useState<WearRecord[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -110,7 +112,9 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    reload().catch((e) => setNotice(`保存データを読み込めませんでした（${errorMessage(e)}）`));
+    reload()
+      .catch((e) => setNotice(`保存データを読み込めませんでした（${errorMessage(e)}）`))
+      .finally(() => setLoaded(true));
   }, [reload]);
 
   // 袖と丈を写真から見る前に登録した服（と、名前を直した服）は、手の空いたときに見ておく。
@@ -263,7 +267,7 @@ export function App() {
       )}
       <main>
         {/* ほかの画面を見ている間も残しておき、もどったときに絞り込みと見ていた位置をそのままにする */}
-        <div hidden={view !== 'closet'}>
+        <div hidden={view !== 'closet' || !loaded}>
           <ClosetScreen
             garments={garments}
             wears={wears}

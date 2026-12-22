@@ -61,7 +61,6 @@ export function GarmentThumb({
 }) {
   const url = usePhotoUrl(garment.photo);
   const Tag = onClick ? 'button' : 'div';
-  const label = shortLabel(garment);
   return (
     <Tag
       type={onClick ? 'button' : undefined}
@@ -69,7 +68,8 @@ export function GarmentThumb({
       onClick={onClick}
       aria-pressed={onClick ? !!selected : undefined}
     >
-      {url && <img src={url} alt={label} />}
+      {/* 名前はすぐ下に出るので、読み上げで2回読まないように空にする */}
+      {url && <img src={url} alt="" />}
       {garment.needsReview && size === 'md' && (
         <span className="thumb-badge" title="自動判定に自信がない服">
           <HelpCircle size={14} strokeWidth={2.4} aria-hidden />

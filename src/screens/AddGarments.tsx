@@ -173,6 +173,8 @@ export function AddGarments({
           signal,
           onProgress: (p) => update(next.key, { progress: p }),
         });
+        // 判定中に画面を離れたら、案内どおり登録しない
+        signal.throwIfAborted();
         const elapsedMs = performance.now() - started;
         analyzed = { analysis: a, elapsedMs, draft: { ...EMPTY_DRAFT, ...colorsFromAnalysis(a) } };
         const draft = draftFromAnalysis(a);
@@ -364,7 +366,7 @@ function AddedThumb({ item, onClick }: { item: Item; onClick?: () => void }) {
       className={`thumb${item.garment ? '' : ' pending'}`}
       onClick={onClick}
     >
-      {url && <img src={url} alt={label} />}
+      {url && <img src={url} alt="" />}
       {item.garment?.needsReview && <span className="thumb-badge">確認</span>}
       <span className="thumb-label">
         {item.garment ? <NameText parts={garmentNameParts(item.garment)} /> : label}
@@ -384,12 +386,20 @@ function ChooseType({
   item: Item;
   /** このあとに残っている枚数 */
   rest: number;
-  onChoose: (p: Preset) => void;
+  onChoose: (p: Preset) => Promise<void>;
   onRemove: () => void;
   /** もう一度判定する（ほかの写真を判定中なら、その次に回す） */
   onRetry: () => void;
 }) {
   const url = usePhotoUrl(item.photo);
+  // 続けて2回押しても、同じ服が2着にならないように（保存に失敗したら、また押せる）
+  const choosing = useRef(false);
+  const choose = async (p: Preset) => {
+    if (choosing.current) return;
+    choosing.current = true;
+    await onChoose(p);
+    choosing.current = false;
+  };
   const failed = item.state === 'failed';
   // 判定できなかったとき・モデルを読み込めなかったときは、もう一度試すと直ることがある（服ではないと判定されたときは同じ答えになる）
   const canRetry = failed || (item.analysis?.candidates.length === 0 && !!item.analysis.warning);
@@ -447,7 +457,7 @@ function ChooseType({
             </h3>
             <div className="chips">
               {PRESETS.filter((p) => p.category === c).map((p) => (
-                <button key={p.subType} type="button" className="chip" onClick={() => onChoose(p)}>
+                <button key={p.subType} type="button" className="chip" onClick={() => choose(p)}>
                   {p.subType}
                 </button>
               ))}

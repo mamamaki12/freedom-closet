@@ -75,6 +75,31 @@ describe('suggestOutfitsLocal', () => {
     expect(new Set(shoes).size).toBeGreaterThan(1);
   });
 
+  it('寒い日の薄い上着は、冬の上着があれば出さない', () => {
+    const closet = [
+      g({ id: 't1', category: 'tops', color: 'white', subType: 'ニット', seasons: ['winter'] }),
+      g({ id: 't2', category: 'tops', color: 'gray', subType: 'スウェット', seasons: ['winter'] }),
+      g({ id: 't3', category: 'tops', color: 'navy', subType: 'パーカー', seasons: ['winter'] }),
+      g({ id: 'b1', category: 'bottoms', color: 'black', subType: 'スラックス', seasons: [] }),
+      g({ id: 'b2', category: 'bottoms', color: 'navy', subType: 'デニム', seasons: [] }),
+      g({ id: 'coat', category: 'outer', color: 'gray', subType: 'コート', seasons: ['winter'] }),
+      g({
+        id: 'thin',
+        category: 'outer',
+        color: 'navy',
+        subType: 'カーディガン',
+        seasons: ['spring'],
+      }),
+    ];
+    const res = suggestOutfitsLocal(
+      closet,
+      { mustInclude: [], purpose: 'everyday', temperatureC: 6 },
+      [],
+    );
+    expect(res).toHaveLength(3);
+    for (const o of res) expect(o.garmentIds).toContain('coat');
+  });
+
   it('寒い日のサンダルや、真夏のブーツは、ほかに靴があれば出さない', () => {
     const shoes = [
       g({ id: 's2', category: 'shoes', color: 'beige', subType: 'サンダル', seasons: ['summer'] }),

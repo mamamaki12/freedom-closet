@@ -151,11 +151,11 @@ export function scoreCombo(
   // 季節・気温
   const climate = climateFor(request.temperatureC);
   if (climate.seasons.length > 0) {
-    // 季節の合わない靴やボトムス（寒い日のサンダル・ショートパンツ、真夏のブーツ）は、
+    // 季節の合わない靴・ボトムス・アウター（寒い日のサンダルやデニムジャケット、真夏のブーツ）は、
     // 重ね着で調節できないので大きく引く
     for (const g of items)
       if (g.seasons.length > 0 && !g.seasons.some((s) => climate.seasons.includes(s)))
-        score -= g.category === 'shoes' || g.category === 'bottoms' ? 3 : 1.5;
+        score -= g.category === 'tops' || g.category === 'onepiece' ? 1.5 : 3;
     const main = items.find((g) => g.category === 'tops' || g.category === 'onepiece');
     if (main) score -= Math.abs(main.warmth - climate.warmth) * 0.75;
     const outer = items.find((g) => g.category === 'outer');

@@ -133,6 +133,9 @@ export function GarmentEditor({
               key={p.subType}
               type="button"
               className={`chip${!showCustom && value.category === p.category && value.subType === p.subType ? ' on' : ''}`}
+              aria-pressed={
+                !showCustom && value.category === p.category && value.subType === p.subType
+              }
               onClick={() => {
                 setCustom(false);
                 onChange(applyPreset(value, p));
@@ -144,6 +147,7 @@ export function GarmentEditor({
           <button
             type="button"
             className={`chip${showCustom ? ' on' : ''}`}
+            aria-pressed={showCustom}
             onClick={() => {
               setCustom(true);
               // もう一度押しても、書いた名前は消さない
@@ -159,6 +163,7 @@ export function GarmentEditor({
             className="text"
             value={value.subType}
             placeholder="服の名前（例：ポロシャツ）"
+            aria-label="服の名前"
             onChange={(e) => onChange(changeKind(value, category, e.target.value))}
             maxLength={40}
             autoFocus
@@ -284,6 +289,7 @@ export function GarmentEditor({
                 key={s}
                 type="button"
                 className={`chip${value.seasons.includes(s) ? ' on' : ''}`}
+                aria-pressed={value.seasons.includes(s)}
                 onClick={() => toggleSeason(s)}
               >
                 {SEASON_LABELS[s]}
@@ -296,6 +302,7 @@ export function GarmentEditor({
                 key={f}
                 type="button"
                 className={`chip${value.formality === f ? ' on' : ''}`}
+                aria-pressed={value.formality === f}
                 onClick={() => set({ formality: f })}
               >
                 {FORMALITY_LABELS[f]}
@@ -308,6 +315,7 @@ export function GarmentEditor({
                 key={w}
                 type="button"
                 className={`chip${value.warmth === w ? ' on' : ''}`}
+                aria-pressed={value.warmth === w}
                 onClick={() => set({ warmth: w })}
               >
                 {WARMTH_LABELS[w - 1]}
@@ -346,6 +354,7 @@ export function GarmentEditor({
             className="text"
             value={value.note ?? ''}
             placeholder="メモ（任意）"
+            aria-label="メモ"
             onChange={(e) => set({ note: e.target.value || undefined })}
             maxLength={200}
           />

@@ -311,7 +311,7 @@ export function OutfitScreen({
         </details>
       </div>
 
-      {todayWear && todayWear.garmentIds.length > 0 && (
+      {todayWear?.garmentIds.some((id) => byId.has(id)) && (
         <div className="today-wear" role="status">
           <CalendarCheck {...ICON} />
           <span className="grow">今日はこれ</span>

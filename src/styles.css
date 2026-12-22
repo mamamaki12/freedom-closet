@@ -2,7 +2,7 @@
   --bg: #f6f3ee;
   --panel: #ffffff;
   --text: #2a2622;
-  --muted: #7a726a;
+  --muted: #6b645c;
   /* 服のタイルの補足（「3日前に着た」など）。背景（--bg）の上でも 4.5:1 以上になる濃さ */
   --muted-strong: #5b544d;
   --line: #e4ddd3;
@@ -1092,14 +1092,15 @@ legend.with-icon {
 .refs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 0 16px;
   align-items: center;
-  margin-top: 8px;
+  margin: 0;
 }
 .refs a {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  min-height: 40px;
   color: var(--accent);
 }
 
