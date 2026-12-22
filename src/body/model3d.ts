@@ -256,7 +256,7 @@ diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
 \tfloat on = smoothstep( 0.015, 0.03, vClothPos.z );
 \tfloat dark = 1.0 - smoothstep( 0.01, 0.06, dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) );
 \t// 黒い服では陰が見えないので、ふちを少し明るくする
-\tdiffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - on * max( edge * 0.6, shade ) ), diffuseColor.rgb + vec3( 0.045 ) * on * edge, dark );
+\tdiffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - on * max( edge * 0.6, shade ) ), diffuseColor.rgb + vec3( 0.02 ) * on * edge, dark );
 }
 `;
       if (placket) {

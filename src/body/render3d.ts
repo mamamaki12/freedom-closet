@@ -77,7 +77,7 @@ const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
 export async function garmentTextures(
   photo: Blob,
   color: string,
-  opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck; solid?: boolean } = {},
+  opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck; solid?: boolean; outer?: boolean } = {},
 ): Promise<Omit<Paint, 'color'>> {
   const kind = opts.kind ?? 'upper';
   const shadingRange = opts.solid ? SOLID_SHADING_RANGE : PATTERNED_SHADING_RANGE;
@@ -175,6 +175,7 @@ export async function garmentTextures(
       pullToBase(data.data, whole.width, whole.height, onCloth, { scale: 2, darkTol: 1.4 });
       dropFaintMarks(data.data, whole.width, whole.height, onCloth, {
         neck: kind === 'upper' ? 0.16 : 0,
+        zip: opts.outer ? (plan.bodyU[0] + plan.bodyU[1]) / 2 : undefined,
       });
     }
     pushPullFill(data.data, whole.width, whole.height);
@@ -592,7 +593,12 @@ function paintFor(g: Garment): Promise<Paint> {
       g.category === 'shoes' ? 'shoes' : g.category === 'bottoms' ? 'lower' : 'upper';
     const shape = lookShape(g);
     const neck = 'neck' in shape ? shape.neck : undefined;
-    p = garmentTextures(g.photo, color, { kind, neck, solid: !isPatterned(g) }).catch(() => ({}));
+    p = garmentTextures(g.photo, color, {
+      kind,
+      neck,
+      solid: !isPatterned(g),
+      outer: g.category === 'outer',
+    }).catch(() => ({}));
     paints.set(g.photo, p);
   }
   const look = lookShape(g);

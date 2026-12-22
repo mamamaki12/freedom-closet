@@ -294,4 +294,20 @@ describe('dropFaintMarks', () => {
     expect(at(px, Math.round(W * 0.55), Math.round(H * 0.08))).toBeGreaterThan(200);
     expect(at(px, Math.round(W * 0.55), Math.round(H * 0.35))).toBeLessThan(40);
   });
+
+  it('上着の前のまん中の、写真に写ったファスナーの線は消し、ボタンは残す', () => {
+    const px = cloth(
+      [30, 36, 48],
+      () => 1,
+      0.01,
+      (x, y) => {
+        if (Math.abs(x - W * 0.47) < 2 && y > H * 0.3 && y < H * 0.6) return [220, 220, 220];
+        if ((x - W * 0.5) ** 2 + (y - H * 0.8) ** 2 < 16) return [220, 220, 220];
+        return undefined;
+      },
+    );
+    dropFaintMarks(px, W, H, all(), { zip: 0.5 });
+    expect(at(px, Math.round(W * 0.47), Math.round(H * 0.45))).toBeLessThan(60);
+    expect(at(px, Math.round(W * 0.5), Math.round(H * 0.8))).toBeGreaterThan(180);
+  });
 });

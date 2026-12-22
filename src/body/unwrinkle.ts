@@ -373,14 +373,22 @@ function pullOnce(
  * 地の色との差がある画素をつながりごとに見て、どこも差が小さいものを地の色の濃淡へ戻す。
  * 色みが地と同じなら、細い線と、ほとんどが薄いかげは、一部が濃くても戻す（折り目・縫い目の陰）。
  * ロゴ・ボタン・切り替えのように、はっきり違う画素を含むつながりは、ふちまでそのまま残す。
- * neck を渡すと、首の前（上からその割合まで、横はまん中の 4 割）に収まるものは濃くても消す（えりの内側のタグの切れはし）
+ * neck を渡すと、首の前（上からその割合まで、横はまん中の 4 割）に収まるものは濃くても消す（えりの内側のタグの切れはし）。
+ * zip（前のまん中の横の位置。0〜1）を渡すと、その近くの縦の細い線も消す（前の線は3Dで描くので、写真のファスナーと二重になる）
  */
 export function dropFaintMarks(
   px: Uint8ClampedArray,
   w: number,
   h: number,
   valid: Uint8Array,
-  { from = 0.07, lum = 0.75, chroma = 0.12, shade = 1.7, neck = 0 } = {},
+  {
+    from = 0.07,
+    lum = 0.75,
+    chroma = 0.12,
+    shade = 1.7,
+    neck = 0,
+    zip = undefined as number | undefined,
+  } = {},
 ): void {
   const n = w * h;
   const Y = new Float32Array(n);
@@ -445,7 +453,17 @@ export function dropFaintMarks(
       (solid < part.length * 0.3 || sumY < part.length * 0.45);
     const tag =
       neck > 0 && part.every((i) => i < neck * n && Math.abs(((i % w) + 0.5) / w - 0.5) < 0.2);
-    if (!faint && !shadow && !tag) continue;
+    let ratio = 0;
+    if (zip !== undefined && part.every((i) => Math.abs(((i % w) + 0.5) / w - zip) < 0.2)) {
+      const xs = part.map((i) => i % w);
+      const wide = xs.reduce((a, b) => Math.max(a, b)) - xs.reduce((a, b) => Math.min(a, b)) + 1;
+      const tall =
+        Math.floor(part.reduce((a, b) => Math.max(a, b)) / w) -
+        Math.floor(part.reduce((a, b) => Math.min(a, b)) / w) +
+        1;
+      ratio = tall / wide;
+    }
+    if (!faint && !shadow && !tag && ratio < 2.5) continue;
     for (const i of part) {
       // 織り目くらいの濃淡（from の半分まで）は残す
       const k = Math.exp(clamp(Y[i], -from / 2, from / 2));
