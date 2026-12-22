@@ -385,6 +385,7 @@ export async function garmentTextures(
       ),
     };
     if (empty) {
+      await breathe();
       const { grid } = swatchMatch;
       const img = wctx.getImageData(0, 0, whole.width, whole.height);
       // 柄のシャツは、写真に写ったえり先が3Dのえりの下にのぞくので、そこも柄をそろえてうめる
