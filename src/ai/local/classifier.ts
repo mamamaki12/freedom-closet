@@ -317,6 +317,18 @@ export const CUT_PROMPTS: ({ category: Category; prompts: string[]; margin: numb
 ];
 
 /**
+ * スカートとショートパンツの見分け。ミニやタイト、デニムのスカートは、写真全体の雰囲気がショートパンツに近く、
+ * 言い方の点数の合計だけではまちがえやすい。どちらかが1位のときは、この言い方どうしの点数の平均で決め直す。
+ * clothing-dataset-small の train（各90枚）で選び、test で確かめた（スカート 8/12→12/12、ショートパンツは 28/30 のまま）
+ */
+export const SKIRT_OR_SHORTS = {
+  skirt: ['a skirt', 'a denim skirt', 'a pencil skirt'],
+  shorts: ['shorts', 'swim trunks'],
+  /** スカートの平均が、ショートパンツの平均よりこれだけ低くてもスカートとみなす */
+  margin: 2.2,
+};
+
+/**
  * 種類の文のひな型。実写真713枚（clothing-dataset-small）で試し、3つを平均すると
  * 1つだけのときより種類の正解率が約92%→約94.5%に上がった
  */
@@ -334,7 +346,13 @@ export const fillTemplate = (template: string, prompt: string): string =>
   template.replace('{}', prompt);
 export const typePrompts = (): string[] => LABELS.flatMap((l) => l.prompts);
 export const patternPrompts = (): string[] => PATTERN_PROMPTS.flatMap((p) => p.prompts);
-export const cutPrompts = (): string[] => [...new Set(CUT_PROMPTS.flatMap((c) => c.prompts))];
+export const cutPrompts = (): string[] => [
+  ...new Set([
+    ...CUT_PROMPTS.flatMap((c) => c.prompts),
+    ...SKIRT_OR_SHORTS.skirt,
+    ...SKIRT_OR_SHORTS.shorts,
+  ]),
+];
 
 // ---- 説明文の数値（テキスト埋め込み）----
 
@@ -473,6 +491,17 @@ export interface Banks {
   cuts: PromptBank;
 }
 
+/** 言い方のまとまりごとの、写真との近さの平均を出す（CLIP の点数の大きさにそろえる） */
+function meanScore(image: Float32Array, bank: PromptBank) {
+  const vectors = new Map(bank.prompts.map((p, i) => [p, bank.vectors[i]]));
+  return (prompts: string[]) =>
+    prompts.reduce((s, p) => {
+      const v = vectors.get(p);
+      return s + (v ? v.reduce((dot, x, i) => dot + x * image[i], 0) : 0);
+    }, 0) *
+    (LOGIT_SCALE / prompts.length);
+}
+
 /** 写真の数値から、袖と丈を決める。名前に書いてある項目（「長袖Tシャツ」など）は、写真で決めずに空のまま返す */
 export function guessCut(
   image: Float32Array,
@@ -480,13 +509,7 @@ export function guessCut(
   category: Category,
   subType: string,
 ): Cut {
-  const vectors = new Map(bank.prompts.map((p, i) => [p, bank.vectors[i]]));
-  const score = (prompts: string[]) =>
-    prompts.reduce((s, p) => {
-      const v = vectors.get(p);
-      return s + (v ? v.reduce((dot, x, i) => dot + x * image[i], 0) : 0);
-    }, 0) *
-    (LOGIT_SCALE / prompts.length);
+  const score = meanScore(image, bank);
   const usual = cutOf({ category, subType });
   const named = namedCut(category, subType);
   const pick = <T extends Sleeve | Length>(
@@ -521,6 +544,17 @@ export function guessCut(
 /** 写真の数値（長さ1に正規化済み）から、種類と柄の点数を出す（純粋な計算なのでテストできる） */
 export function classifyEmbedding(image: Float32Array, banks: Banks): Classified {
   const types = aggregate(LABELS, scorePrompts(image, banks.types));
+  if (types[0].label.subType === 'スカート' || types[0].label.subType === 'ショートパンツ') {
+    const score = meanScore(image, banks.cuts);
+    const skirt =
+      score(SKIRT_OR_SHORTS.skirt) - score(SKIRT_OR_SHORTS.shorts) > -SKIRT_OR_SHORTS.margin;
+    const right = types.find((t) => t.label.subType === (skirt ? 'スカート' : 'ショートパンツ'))!;
+    // 決め直したほうと、1位の点数を入れかえる
+    if (right !== types[0]) {
+      [right.score, types[0].score] = [types[0].score, right.score];
+      types.sort((a, b) => b.score - a.score);
+    }
+  }
   const top = types[0].label;
   return {
     types,

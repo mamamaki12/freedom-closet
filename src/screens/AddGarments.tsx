@@ -3,10 +3,11 @@
 import { ArrowLeft, Ban, Camera, Check, Images, Info, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ClosetAI } from '../ai';
-import { errorMessage, usePhotoUrl } from '../components/common';
+import { errorMessage, NameText, usePhotoUrl } from '../components/common';
 import { shortLabel } from '../domain/colors';
 import { BtnText, ICON } from '../components/icons';
 import { namedCut } from '../domain/look';
+import { garmentNameParts } from '../domain/names';
 import { applyPreset, PRESETS, presetFor, type Preset } from '../domain/presets';
 import { sizeGroup, type Profile } from '../domain/profile';
 import {
@@ -102,6 +103,7 @@ export function AddGarments({
   initialFiles,
   onSave,
   onEdit,
+  onUnsaved,
   onDone,
 }: {
   ai: ClosetAI;
@@ -111,6 +113,8 @@ export function AddGarments({
   onSave: (g: Garment, analysis?: { result: GarmentAnalysis; elapsedMs: number }) => Promise<void>;
   /** 登録した服を直す */
   onEdit: (g: Garment) => void;
+  /** 離れると登録されない写真があるときの確認の文（なければ undefined） */
+  onUnsaved: (message?: string) => void;
   /** 登録した数を渡して閉じる */
   onDone: (saved: number) => void;
 }) {
@@ -219,6 +223,17 @@ export function AddGarments({
   const busy = items.filter((it) => it.state === 'waiting' || it.state === 'analyzing').length;
   const needs = items.filter((it) => it.state === 'needsType' || it.state === 'failed');
   const current = items.find((it) => it.state === 'analyzing');
+  // 開けなかったファイルは登録できないので、離れても困らない
+  const left = busy + needs.filter((it) => !it.unreadable).length;
+
+  useEffect(() => {
+    onUnsaved(
+      left > 0
+        ? `まだ登録していない写真が${left}枚あります。離れると、この${left}枚は登録されません。`
+        : undefined,
+    );
+    return () => onUnsaved(undefined);
+  }, [left, onUnsaved]);
 
   return (
     <section className="panel">
@@ -351,7 +366,9 @@ function AddedThumb({ item, onClick }: { item: Item; onClick?: () => void }) {
     >
       {url && <img src={url} alt={label} />}
       {item.garment?.needsReview && <span className="thumb-badge">確認</span>}
-      <span className="thumb-label">{label}</span>
+      <span className="thumb-label">
+        {item.garment ? <NameText parts={garmentNameParts(item.garment)} /> : label}
+      </span>
     </Tag>
   );
 }

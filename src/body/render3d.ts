@@ -19,11 +19,13 @@ import {
   boxBlur,
   columnSpans,
   dropBackground,
+  dropHemGaps,
   erode,
   flattenLight,
   garmentMask,
   hangingTags,
   matteMask,
+  neckHeight,
   planSwatches,
   pushPullFill,
   shoulderTop,
@@ -48,6 +50,9 @@ function plausible(mask: Uint8Array, w: number, h: number): boolean {
  */
 const SOLID_SHADING_RANGE = 1.5;
 const PATTERNED_SHADING_RANGE = 0.5;
+
+/** 首の筒が、胴の幅のこの割合より高く立っていれば、タートルネックとみなす */
+const HIGH_NECK = 0.11;
 
 const perRef = (size: [number, number], ref: number): [number, number] => [
   size[0] / ref,
@@ -159,6 +164,10 @@ export async function garmentTextures(
     await breathe();
     flattenShading(data.data, whole.width, whole.height, onCloth, { range: shadingRange });
     await breathe();
+    if (opts.solid && kind === 'upper') {
+      dropHemGaps(data.data, whole.width, whole.height, onCloth);
+      for (let i = 0; i < onCloth.length; i++) if (!onCloth[i]) data.data[i * 4 + 3] = 0;
+    }
     // 無地の服には柄がないので、残った大きな影・シワ・ハイライトは、地の色の濃淡として地の色へ寄せる
     if (opts.solid)
       pullToBase(data.data, whole.width, whole.height, onCloth, { scale: 2, darkTol: 1.4 });
@@ -383,6 +392,8 @@ export async function garmentTextures(
     tile: plan.refPx > 0 ? perRef(swatch.size, plan.refPx) : undefined,
     sleeveTile: sleeve && plan.refPx > 0 ? perRef(sleeve.size, plan.refPx) : undefined,
     swatchMatch,
+    highNeck:
+      !!outline && kind === 'upper' && neckHeight(outline, w, plan.box, plan.bodyU) > HIGH_NECK,
   };
 }
 
@@ -634,7 +645,14 @@ export async function buildScene(
   for (const [i, g] of sorted.entries()) {
     const paint = await paints[i];
     await breathe();
-    person.add(buildGarment(fig, lookShape(g), paint, layers, sway));
+    const shape = lookShape(g);
+    if (shape.kind === 'top') {
+      // 種類の名前（ニット・Tシャツなど）では分からないタートルネックは、写真の首の高さで見分ける
+      if (shape.neck === 'crew' && paint.highNeck) shape.neck = 'stand';
+      if (shape.neck === 'hood' && sorted.some((o) => o.category === 'outer'))
+        shape.neck = 'hood-in';
+    }
+    person.add(buildGarment(fig, shape, paint, layers, sway));
   }
   scene.userData.sway = sway;
   person.scale.setScalar(scale);

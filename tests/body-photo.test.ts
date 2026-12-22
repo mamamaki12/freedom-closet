@@ -5,8 +5,10 @@ import {
   cleanMask,
   dilate,
   dropBackground,
+  dropHemGaps,
   erode,
   hangingTags,
+  neckHeight,
   palette,
   pickSquare,
   planSwatches,
@@ -222,5 +224,38 @@ describe('えりから垂れ下がる値札', () => {
   it('値札のない服では、何も見つけない', () => {
     const tags = hangingTags(shot(W, H, check), cloth, seed, region);
     expect(count(tags)).toBe(0);
+  });
+});
+
+describe('首の筒の高さ', () => {
+  const box: [number, number, number, number] = [10, 89, 0, 99];
+  const range: [number, number] = [0.25, 0.75];
+  it('タートルネックは高く、丸首は 0 に近い', () => {
+    const turtle = maskOf(100, 100, (x, y) => tee(x, y) || (x >= 43 && x <= 56 && y < 10));
+    expect(neckHeight(turtle, 100, box, range)).toBeGreaterThan(0.2);
+    expect(neckHeight(maskOf(100, 100, tee), 100, [10, 89, 10, 89], range)).toBe(0);
+  });
+  it('細いハンガーのフックは数えない', () => {
+    const hook = maskOf(100, 100, (x, y) => tee(x, y) || (x >= 49 && x <= 50 && y < 10));
+    expect(neckHeight(hook, 100, box, range)).toBe(0);
+  });
+});
+
+describe('すその暗いところ', () => {
+  const W = 100;
+  const run = (dark: (x: number, y: number) => boolean) => {
+    const s = shot(W, W, (x, y) => (dark(x, y) ? [20, 20, 20] : [150, 150, 150]));
+    const valid = new Uint8Array(W * W).fill(1);
+    dropHemGaps(s.data, W, W, valid);
+    return valid;
+  };
+  it('前の開きの、縦に長い暗いところを外す', () => {
+    const v = run((x, y) => x >= 50 && x <= 53 && y >= 80);
+    expect(v[51 + 90 * W]).toBe(0);
+    expect(v[20 + 90 * W]).toBe(1);
+  });
+  it('すそのリブのような横に長いものと、胸の暗いところは残す', () => {
+    expect(run((_x, y) => y >= 94)[50 + 97 * W]).toBe(1);
+    expect(run((x, y) => x >= 50 && x <= 53 && y >= 30 && y <= 50)[51 + 40 * W]).toBe(1);
   });
 });

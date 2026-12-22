@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BackupFormatError, createBackup, mergeProfile, parseBackup } from '../src/storage/backup';
+import {
+  backupFileName,
+  BackupFormatError,
+  createBackup,
+  mergeProfile,
+  parseBackup,
+} from '../src/storage/backup';
 import { defaultScan } from '../src/body/measure';
 import type { Garment, WearRecord } from '../src/domain/types';
 
@@ -134,5 +140,19 @@ describe('backup', () => {
     });
     expect(mergeProfile({ fit: 'mens' }, undefined)).toEqual({ fit: 'mens' });
     expect(mergeProfile({}, {})).toEqual({});
+  });
+});
+
+describe('バックアップのファイル名', () => {
+  it('端末の日付を使う（日本の朝に、前の日の名前にならない）', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'Asia/Tokyo';
+    try {
+      const morning = new Date('2026-12-03T07:30:00+09:00');
+      expect(backupFileName(morning)).toBe('freedom-closet-2026-12-03.json');
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   });
 });

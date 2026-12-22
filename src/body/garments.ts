@@ -1238,6 +1238,7 @@ const NECKLINE: Record<
     collar: { drop: -0.004, open: -0.006, back: 0.016 },
     stand: { drop: -0.006, open: -0.008, back: 0.014 },
     hood: { drop: 0.01, open: 0 },
+    'hood-in': { drop: 0.01, open: 0 },
   },
   outer: {
     default: { drop: 0.03, open: 0.008 },
@@ -1657,6 +1658,21 @@ function matchNormals(sheets: THREE.BufferGeometry[], y: number, cz: number) {
 
 /** 上下2枚の布を、つなぎ目から上に少しだけ重ねる長さ */
 const LAP = 0.006;
+
+/**
+ * 下の布の重ねしろ（高さ y のすぐ下から上）を、上の布の内側へ入れる。腰の後ろは上へ行くほど細いので、
+ * 同じ太さのままだと外へはみ出して、小さな段に見える。面の向きは変えない（陰の帯を作らない）
+ */
+function tuckLap(g: THREE.BufferGeometry, y: number, cz: number) {
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const up = pos.getY(i) - y + 0.003;
+    if (up <= 0) continue;
+    const [x, dz] = [pos.getX(i), pos.getZ(i) - cz];
+    const k = 1 - (1.3 * up) / Math.max(0.03, Math.hypot(x, dz));
+    pos.setXYZ(i, x * k, pos.getY(i), cz + dz * k);
+  }
+}
 
 /** スカート（またはコート・ワンピースの下半分）をスカートのメッシュから切り出す */
 function skirtPiece(
@@ -2100,6 +2116,7 @@ export function garmentPieces(
         });
       if (!lower) return upper;
       matchNormals([upper[0].geometry, lower.geometry], cutY, m.torsoCz(cutY));
+      tuckLap(lower.geometry, cutY, m.torsoCz(cutY));
       return [...upper, lower];
     };
     return layers ? layers.together(make) : make();

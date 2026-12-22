@@ -80,6 +80,8 @@ export interface Paint {
   swatchMatch?: SwatchMatch;
   /** 素材（光り方・表面の凹凸・しわの付け方）。なければ前と同じ見え方で、しわも付けない */
   cloth?: FabricSpec;
+  /** 写真の服の首が高く写っている（タートルネックなど） */
+  highNeck?: boolean;
   /** 写真の服のすその広がり（すその幅 ÷ 基準の幅。render3d.ts の hemRatio） */
   hemRatio?: number;
   /** 写真の横方向のうち、すそが写っている範囲（render3d.ts の hemRange） */

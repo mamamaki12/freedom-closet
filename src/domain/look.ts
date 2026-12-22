@@ -4,9 +4,10 @@ import type { Profile } from './profile';
 
 /**
  * えりの形（3Dで作り分ける）。crew: 丸首のリブ、v: Vネック、plain: ふちを折り返しただけ、
- * collar: シャツのえり、stand: 立ちえり・タートルネック、hood: フード、lapel: ジャケット・コートのえり
+ * collar: シャツのえり、stand: 立ちえり・タートルネック、hood: フード、lapel: ジャケット・コートのえり、
+ * hood-in: 上着の中に着たパーカーのフード（背中には垂らさず、首のまわりだけに見せる）
  */
-export type Neck = 'crew' | 'v' | 'plain' | 'collar' | 'stand' | 'hood' | 'lapel';
+export type Neck = 'crew' | 'v' | 'plain' | 'collar' | 'stand' | 'hood' | 'hood-in' | 'lapel';
 
 /** イラストと3Dで描く形。服の種類の名前（subType）と、写真から見た（または本人が選んだ）袖と丈から決める */
 export type LookShape =
@@ -116,6 +117,14 @@ export function cutOf(g: Pick<GarmentInfo, 'category' | 'subType'> & Cut): Requi
     sleeve: g.sleeve ?? named.sleeve ?? usual.sleeve,
     length: g.length ?? named.length ?? usual.length,
   };
+}
+
+/** 幅のあるボトムスか（ミニやタイトのスカートはふくまない） */
+export function isRoomy(g: Pick<GarmentInfo, 'category' | 'subType'> & Cut): boolean {
+  if (g.category !== 'bottoms' || has(g.subType, /タイト|ペンシル/)) return false;
+  return has(g.subType, /スカート/)
+    ? cutOf(g).length !== 'short'
+    : has(g.subType, /ワイド|フレア|ガウチョ|バギー/);
 }
 
 /** 本人が選び直せる袖と丈（種類によって、選べるものと呼び方が違う） */

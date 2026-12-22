@@ -7,14 +7,16 @@ export function dayKey(d: Date): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
-/** 直近 n 日ぶんの記録（今日を除く、新しい順）。コーデ提案に渡して、昨日と同じ服を避ける */
+/** 最近の記録（今日を除く、新しい順に n 件まで。1週間より前は「最近」に入れない）。コーデ提案に渡して、昨日と同じ服を避ける */
 export function recentWears(
   wears: WearRecord[],
   today: string,
   n = 3,
 ): { garmentIds: string[]; day: string }[] {
+  const [y, m, d] = today.split('-').map(Number);
+  const from = dayKey(new Date(y, m - 1, d - 7));
   return wears
-    .filter((w) => w.day !== today && w.garmentIds.length > 0)
+    .filter((w) => w.day !== today && w.day >= from && w.garmentIds.length > 0)
     .sort((a, b) => (a.day < b.day ? 1 : -1))
     .slice(0, n)
     .map((w) => ({ garmentIds: w.garmentIds, day: w.day }));

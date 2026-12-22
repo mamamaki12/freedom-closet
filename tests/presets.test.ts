@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES } from '../src/domain/types';
-import { PRESETS, applyPreset, presetFor } from '../src/domain/presets';
+import { CATEGORIES, type GarmentInfo } from '../src/domain/types';
+import { PRESETS, applyPreset, changeKind, presetFor } from '../src/domain/presets';
 
 describe('presetFor', () => {
   it('名前が同じものを返す', () => {
@@ -35,5 +35,17 @@ describe('PRESETS', () => {
       color: 'black',
       note: 'メモ',
     });
+  });
+});
+
+describe('種類を選び直したときのサイズ', () => {
+  it('靴の「26」を服に、服の「M」を靴に持ちこさない', () => {
+    const shoes: Partial<GarmentInfo> = { category: 'shoes', subType: 'スニーカー', size: '26' };
+    expect(applyPreset(shoes, presetFor('ニット')!).size).toBeUndefined();
+    expect(changeKind(shoes, 'tops', 'その他').size).toBeUndefined();
+  });
+  it('サイズの種類が同じなら残す（ニット→ダウン）', () => {
+    const knit: Partial<GarmentInfo> = { category: 'tops', subType: 'ニット', size: 'M' };
+    expect(applyPreset(knit, presetFor('ダウン')!).size).toBe('M');
   });
 });
