@@ -372,14 +372,15 @@ function pullOnce(
  * 無地の服：地の色へ寄せたあとに、切れぎれに残った細い線（折り目・縫い目・ひもの跡）を消す（px を書き換える）。
  * 地の色との差がある画素をつながりごとに見て、どこも差が小さいものを地の色の濃淡へ戻す。
  * 色みが地と同じなら、細い線と、ほとんどが薄いかげは、一部が濃くても戻す（折り目・縫い目の陰）。
- * ロゴ・ボタン・切り替えのように、はっきり違う画素を含むつながりは、ふちまでそのまま残す
+ * ロゴ・ボタン・切り替えのように、はっきり違う画素を含むつながりは、ふちまでそのまま残す。
+ * neck を渡すと、首の前（上からその割合まで、横はまん中の 4 割）に収まるものは濃くても消す（えりの内側のタグの切れはし）
  */
 export function dropFaintMarks(
   px: Uint8ClampedArray,
   w: number,
   h: number,
   valid: Uint8Array,
-  { from = 0.07, lum = 0.75, chroma = 0.12, shade = 1.7 } = {},
+  { from = 0.07, lum = 0.75, chroma = 0.12, shade = 1.7, neck = 0 } = {},
 ): void {
   const n = w * h;
   const Y = new Float32Array(n);
@@ -442,7 +443,9 @@ export function dropFaintMarks(
       maxY < shade &&
       maxC < chroma * 0.8 &&
       (solid < part.length * 0.3 || sumY < part.length * 0.45);
-    if (!faint && !shadow) continue;
+    const tag =
+      neck > 0 && part.every((i) => i < neck * n && Math.abs(((i % w) + 0.5) / w - 0.5) < 0.2);
+    if (!faint && !shadow && !tag) continue;
     for (const i of part) {
       // 織り目くらいの濃淡（from の半分まで）は残す
       const k = Math.exp(clamp(Y[i], -from / 2, from / 2));

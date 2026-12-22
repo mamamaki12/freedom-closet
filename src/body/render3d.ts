@@ -173,7 +173,9 @@ export async function garmentTextures(
     // 無地の服には柄がないので、残った大きな影・シワ・ハイライトは、地の色の濃淡として地の色へ寄せる
     if (opts.solid) {
       pullToBase(data.data, whole.width, whole.height, onCloth, { scale: 2, darkTol: 1.4 });
-      dropFaintMarks(data.data, whole.width, whole.height, onCloth);
+      dropFaintMarks(data.data, whole.width, whole.height, onCloth, {
+        neck: kind === 'upper' ? 0.16 : 0,
+      });
     }
     pushPullFill(data.data, whole.width, whole.height);
     wctx.putImageData(data, 0, 0);

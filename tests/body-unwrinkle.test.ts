@@ -278,4 +278,20 @@ describe('dropFaintMarks', () => {
     expect(at(px, 61, 101)).toBeGreaterThan(240);
     expect(at(px, 120, 150)).toBeLessThan(30);
   });
+
+  it('えりの内側から写りこんだタグの切れはしは消し、胸のロゴは残す', () => {
+    const px = cloth(
+      [230, 232, 238],
+      () => 1,
+      0.01,
+      (x, y) => {
+        if (Math.abs(x - W * 0.55) < 4 && Math.abs(y - H * 0.08) < 4) return [20, 20, 20];
+        if (Math.abs(x - W * 0.55) < 9 && Math.abs(y - H * 0.35) < 9) return [20, 20, 20];
+        return undefined;
+      },
+    );
+    dropFaintMarks(px, W, H, all(), { neck: 0.16 });
+    expect(at(px, Math.round(W * 0.55), Math.round(H * 0.08))).toBeGreaterThan(200);
+    expect(at(px, Math.round(W * 0.55), Math.round(H * 0.35))).toBeLessThan(40);
+  });
 });
