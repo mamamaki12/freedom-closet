@@ -9,6 +9,15 @@ import { neckRim } from '../src/body/collar';
 import { FABRIC_SPECS } from '../src/body/fabric';
 import type { LookShape } from '../src/domain/look';
 import type * as THREE from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Mesh,
+  MeshBasicMaterial,
+  Raycaster,
+  Vector3,
+} from 'three';
 
 async function load(): Promise<Human> {
   const buf = readFileSync(new URL('../src/body/assets/human.glb', import.meta.url));
@@ -194,6 +203,75 @@ describe('服の切り出し', () => {
         (p) => p.geometry.groups[0].count > 0,
       ).length,
     ).toBe(2);
+  }, 60000);
+
+  it('肩では服が体にのり、胸から下はゆとりをもって離れる', async () => {
+    const h = await load();
+    const profile = { heightCm: 172, weightKg: 65, fit: 'mens' as const };
+    const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+    const m = fit.marks;
+    const cloth = garmentPieces(h, fit, {
+      kind: 'top',
+      sleeve: 'long',
+      hem: 'normal',
+      neck: 'crew',
+    })[0].geometry;
+    const body = new BufferGeometry();
+    body.setAttribute('position', new BufferAttribute(fit.body, 3));
+    body.setIndex(Array.from(h.body.index));
+    /** at を通り axis の向きの線の上で、服と体のいちばん外の面のあいだの距離 */
+    const outer = (geo: BufferGeometry, at: [number, number, number], axis: 0 | 1 | 2) => {
+      const from = new Vector3(...at).setComponent(axis, 2);
+      const dir = new Vector3().setComponent(axis, -1);
+      const mesh = new Mesh(geo, new MeshBasicMaterial({ side: DoubleSide }));
+      return 2 - new Raycaster(from, dir).intersectObject(mesh)[0].distance;
+    };
+    const gapCm = (at: [number, number, number], axis: 0 | 1 | 2) =>
+      (outer(cloth, at, axis) - outer(body, at, axis)) * profile.heightCm;
+    const [sx, sy, sz] = m.shoulder[1];
+    const top = gapCm([m.neckHalfW + (sx - m.neckHalfW) * 0.7, sy, sz], 1);
+    const side = gapCm([sx, sy - 0.01, sz], 0);
+    const belly = gapCm([0.03, m.waistY, m.torsoCz(m.waistY)], 2);
+    for (const g of [top, side]) {
+      expect(g).toBeGreaterThan(0);
+      expect(g).toBeLessThan(1.3);
+    }
+    // 全体を細くして肩に合わせたのではない（たいていの服は体にぴったりではない）
+    expect(belly).toBeGreaterThan(4);
+  }, 60000);
+
+  it('体の写真から作った体型でも、シャツのえりが裂けない', async () => {
+    const h = await load();
+    for (const profile of [
+      { heightCm: 172, weightKg: 62, fit: 'mens' as const },
+      { heightCm: 158, weightKg: 52, fit: 'womens' as const },
+    ]) {
+      const fit = fitHuman(h, defaultScan(profile), profile, { warp: true });
+      const collar = garmentPieces(h, fit, {
+        kind: 'top',
+        sleeve: 'long',
+        hem: 'normal',
+        neck: 'collar',
+      })[1].geometry;
+      const p = collar.getAttribute('position').array as Float32Array;
+      const idx = collar.getIndex()!.array;
+      let longest = 0;
+      for (let f = 0; f < idx.length; f += 3)
+        for (const [a, b] of [
+          [0, 1],
+          [1, 2],
+          [2, 0],
+        ]) {
+          const u = idx[f + a] * 3;
+          const v = idx[f + b] * 3;
+          longest = Math.max(
+            longest,
+            Math.hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2]),
+          );
+        }
+      // 裂けると、離れたところの点どうしがつながって長い三角形ができる（直す前は 4cm 以上）
+      expect(longest * profile.heightCm).toBeLessThan(3.6);
+    }
   }, 60000);
 
   it('前の写真は脇に向かって生地の見本に切り替わり、背中の見本と高さがそろってつながる', async () => {
