@@ -1,5 +1,6 @@
 import type { Profile } from '../domain/profile';
 import type {
+  Cut,
   Feedback,
   GarmentAnalysis,
   GarmentInfo,
@@ -51,6 +52,8 @@ export interface ClosetAI {
   /** 使い始める前に知らせておきたいこと（初回のダウンロードの大きさなど）。なければ undefined */
   setupNote?(): string | undefined;
   analyzeGarment(photo: Blob, options?: AnalyzeOptions): Promise<GarmentAnalysis>;
+  /** 登録済みの服の袖と丈だけを、写真から見る（省略可）。まだ使えないとき（モデルが端末にないなど）は undefined */
+  guessCut?(photo: Blob, g: Pick<GarmentInfo, 'category' | 'subType'>): Promise<Cut | undefined>;
   /** コーデ案を最大3つ。服の写真は渡さず、登録済みの情報だけで考える */
   suggestOutfits(input: OutfitInput, options?: { signal?: AbortSignal }): Promise<Outfit[]>;
   suggestPurchases(

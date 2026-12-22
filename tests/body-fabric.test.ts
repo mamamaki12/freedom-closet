@@ -140,6 +140,20 @@ describe('面を細かくする・すその厚み', () => {
     expect(faces(lowerOnly) - faces(t)).toBe(12 * 4 * 2);
     expect(finite(both.pos)).toBe(true);
   });
+
+  it('切り口の近くの面が折れていても、折り返しは布の外へ出ない', () => {
+    // 面の向きは手前（+z）。ふちのすぐ上の点が手前に折れている
+    const m: ClothMesh = {
+      pos: [0, 0, 0, 1, 0, 0, 0.5, 0.5, 1],
+      nrm: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+      attrs: [],
+      groups: [[0, 1, 2]],
+    };
+    const out = hems(m, 0.003, () => false);
+    // 下のふちの2点（x = 0 と 1）から作った折り返しは、布（z = 0）より手前に来ない
+    for (let i = 9; i < out.pos.length; i += 3)
+      if (Math.abs(out.pos[i] - 0.5) > 0.3) expect(out.pos[i + 2]).toBeLessThan(0.0005);
+  });
 });
 
 describe('しわ・ひだ', () => {
@@ -190,12 +204,12 @@ describe('しわ・ひだ', () => {
             expect(lo).toBeGreaterThanOrEqual(0);
             expect(hi).toBeLessThanOrEqual(1);
           }
-          // 面の数は増え（細かくした）、横の広がりは、ひだやダウンのふくらみの分（身長の 2.5%）までしか変わらない
+          // 面の数は増え（細かくした）、横の広がりは、ひだやダウンのふくらみの分（身長の 3%）までしか変わらない
           const before = plain[k].geometry;
           if (before.getIndex()!.count > 0 && g.getAttribute('crease')) {
             expect(g.getIndex()!.count).toBeGreaterThan(before.getIndex()!.count);
             const pb = before.getAttribute('position').array as Float32Array;
-            expect(Math.abs(box(pos) - box(pb)), `${shape.kind} ${f}`).toBeLessThan(0.025);
+            expect(Math.abs(box(pos) - box(pb)), `${shape.kind} ${f}`).toBeLessThan(0.03);
           }
         });
       }

@@ -1,8 +1,6 @@
 // コーデを「着たときの形」にする。イラストの描き分けと、似た着こなし写真の検索語に使う。
-import type { Category, ColorName, GarmentInfo } from './types';
+import type { Category, ColorName, Cut, GarmentInfo, Length, Sleeve } from './types';
 import type { Profile } from './profile';
-
-export type Sleeve = 'none' | 'short' | 'long';
 
 /**
  * えりの形（3Dで作り分ける）。crew: 丸首のリブ、v: Vネック、plain: ふちを折り返しただけ、
@@ -10,7 +8,7 @@ export type Sleeve = 'none' | 'short' | 'long';
  */
 export type Neck = 'crew' | 'v' | 'plain' | 'collar' | 'stand' | 'hood' | 'lapel';
 
-/** イラストで描く形。服の種類の名前（subType）から決める */
+/** イラストと3Dで描く形。服の種類の名前（subType）と、写真から見た（または本人が選んだ）袖と丈から決める */
 export type LookShape =
   | { kind: 'top'; sleeve: Sleeve; hem: 'short' | 'normal' | 'long'; neck?: Neck }
   | {
@@ -56,41 +54,148 @@ function neckOf(category: 'tops' | 'outer' | 'onepiece', s: string): Neck {
   return category === 'tops' ? 'crew' : category === 'outer' ? 'stand' : 'plain';
 }
 
-export function lookShape(g: Pick<GarmentInfo, 'category' | 'subType'>): LookShape {
+/** 名前に書いてある袖と丈（「長袖Tシャツ」「ノースリーブワンピース」「ロングダウン」）。書いてなければ省略 */
+export function namedCut(category: Category, subType: string): Cut {
+  const s = subType.replace(/ロングスリーブ/, '長袖');
+  const pick = <T>(rules: [RegExp, T][]) => rules.find(([re]) => re.test(s))?.[1];
+  const sleeve =
+    category === 'bottoms' || category === 'shoes'
+      ? undefined
+      : pick<Sleeve>([
+          [/ノースリーブ|タンク|キャミ|ベスト|ジレ/, 'none'],
+          [/長袖|ロンT/, 'long'],
+          [/半袖/, 'short'],
+        ]);
+  const length: Record<Category, [RegExp, Length][]> = {
+    tops: [
+      [/クロップ|ショート丈/, 'short'],
+      [/チュニック|ロング/, 'long'],
+    ],
+    outer: [
+      [/ロング|トレンチ|チェスター/, 'long'],
+      [/ショート/, 'short'],
+    ],
+    bottoms: [
+      [/ミニ|ショート|ハーフ|短パン/, 'short'],
+      [/ロング|マキシ|フレア/, 'long'],
+    ],
+    onepiece: [[/ロング|マキシ/, 'long']],
+    shoes: [],
+  };
+  return { sleeve, length: pick(length[category]) };
+}
+
+/** 袖を写真から見ていない服か（名前に書いてある服は見なくてよい） */
+export function needsCut(g: Pick<GarmentInfo, 'category' | 'subType'> & Cut): boolean {
+  return (
+    (g.category === 'tops' || g.category === 'outer' || g.category === 'onepiece') &&
+    !g.sleeve &&
+    !namedCut(g.category, g.subType).sleeve
+  );
+}
+
+/** 袖と丈。本人が選んだもの・写真から見たもの → 名前に書いてあるもの → その種類でふつうのもの、の順 */
+export function cutOf(g: Pick<GarmentInfo, 'category' | 'subType'> & Cut): Required<Cut> {
+  const named = namedCut(g.category, g.subType);
+  const usual: Required<Cut> = {
+    // ワンピースは夏物が多いので半袖（写真があれば写真から決まる）
+    sleeve:
+      g.category === 'onepiece' || (g.category === 'tops' && has(g.subType, /Tシャツ|ポロ/))
+        ? 'short'
+        : 'long',
+    length:
+      g.category === 'outer'
+        ? has(g.subType, /コート/)
+          ? 'middle'
+          : 'short'
+        : g.category === 'bottoms' && !has(g.subType, /スカート/)
+          ? 'long'
+          : 'middle',
+  };
+  return {
+    sleeve: g.sleeve ?? named.sleeve ?? usual.sleeve,
+    length: g.length ?? named.length ?? usual.length,
+  };
+}
+
+/** 本人が選び直せる袖と丈（種類によって、選べるものと呼び方が違う） */
+export function cutChoices(g: Pick<GarmentInfo, 'category' | 'subType'>): {
+  sleeve: [Sleeve, string][];
+  length: [Length, string][];
+} {
+  const long: [Sleeve, string] = ['long', '長袖'];
+  const short: [Sleeve, string] = ['short', '半袖'];
+  const none: [Sleeve, string] = ['none', '袖なし'];
+  switch (g.category) {
+    case 'tops':
+      return {
+        sleeve: [long, short, none],
+        length: [
+          ['short', '短め'],
+          ['middle', 'ふつうの丈'],
+          ['long', '長め'],
+        ],
+      };
+    case 'outer':
+      return {
+        sleeve: [long, none],
+        length: [
+          ['short', '腰まで'],
+          ['middle', 'ひざ上'],
+          ['long', 'ひざ下'],
+        ],
+      };
+    case 'onepiece':
+      return {
+        sleeve: [long, short, none],
+        length: [
+          ['middle', 'ひざ丈'],
+          ['long', 'ロング'],
+        ],
+      };
+    case 'bottoms':
+      return {
+        sleeve: [],
+        length: has(g.subType, /スカート/)
+          ? [
+              ['short', 'ミニ'],
+              ['middle', 'ひざ丈'],
+              ['long', 'ロング'],
+            ]
+          : [
+              ['short', 'ショート'],
+              ['long', 'フルレングス'],
+            ],
+      };
+    case 'shoes':
+      return { sleeve: [], length: [] };
+  }
+}
+
+export function lookShape(g: Pick<GarmentInfo, 'category' | 'subType'> & Cut): LookShape {
   const s = g.subType;
+  const cut = cutOf(g);
   switch (g.category) {
     case 'tops':
       return {
         kind: 'top',
-        sleeve: has(s, /ノースリーブ|タンク|キャミ/)
-          ? 'none'
-          : has(s, /Tシャツ|ポロ|半袖/) && !has(s, /長袖|ロンT/)
-            ? 'short'
-            : 'long',
-        hem: has(s, /クロップ|ショート丈/)
-          ? 'short'
-          : has(s, /チュニック|ロング/)
-            ? 'long'
-            : 'normal',
+        sleeve: cut.sleeve,
+        hem: cut.length === 'middle' ? 'normal' : cut.length,
         neck: neckOf('tops', s),
       };
     case 'outer':
       return {
         kind: 'outer',
-        length: has(s, /ロング|トレンチ|チェスター/)
-          ? 'long'
-          : has(s, /コート/)
-            ? 'middle'
-            : 'short',
+        length: cut.length,
         puffy: has(s, /ダウン|中綿|ダウンジャケット/),
-        sleeve: has(s, /ベスト|ジレ/) ? 'none' : 'long',
+        sleeve: cut.sleeve === 'none' ? 'none' : 'long',
         neck: neckOf('outer', s),
       };
     case 'bottoms':
       if (has(s, /スカート/))
         return {
           kind: 'skirt',
-          length: has(s, /ミニ/) ? 'mini' : has(s, /ロング|マキシ|フレア/) ? 'long' : 'knee',
+          length: cut.length === 'short' ? 'mini' : cut.length === 'middle' ? 'knee' : 'long',
         };
       return {
         kind: 'pants',
@@ -99,13 +204,13 @@ export function lookShape(g: Pick<GarmentInfo, 'category' | 'subType'>): LookSha
           : has(s, /スキニー|スリム|レギンス|スラックス/)
             ? 'slim'
             : 'regular',
-        length: has(s, /ショート|ハーフ|短パン/) ? 'short' : 'full',
+        length: cut.length === 'short' ? 'short' : 'full',
       };
     case 'onepiece':
       return {
         kind: 'dress',
-        sleeve: has(s, /ノースリーブ|キャミ/) ? 'none' : has(s, /半袖|Tシャツ/) ? 'short' : 'long',
-        length: has(s, /ロング|マキシ/) ? 'long' : 'knee',
+        sleeve: cut.sleeve,
+        length: cut.length === 'long' ? 'long' : 'knee',
         neck: neckOf('onepiece', s),
       };
     case 'shoes':

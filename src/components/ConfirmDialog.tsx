@@ -1,6 +1,7 @@
 // 取り消せない操作の前に出す確認。ブラウザの confirm() ではなく、アプリの見た目で出す。
 // 「やめる」を最初に選んだ状態で開き、Esc や外側の暗い所を押してもやめる。
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useBackToClose } from './back';
 
 export function ConfirmDialog({
   title,
@@ -21,6 +22,7 @@ export function ConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const bodyId = useId();
+  useBackToClose(true, onCancel);
 
   useEffect(() => {
     const d = ref.current;

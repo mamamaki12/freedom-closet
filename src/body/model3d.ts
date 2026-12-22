@@ -82,6 +82,8 @@ export interface Paint {
   cloth?: FabricSpec;
   /** 写真の服のすその広がり（すその幅 ÷ 基準の幅。render3d.ts の hemRatio） */
   hemRatio?: number;
+  /** 写真の横方向のうち、すそが写っている範囲（render3d.ts の hemRange） */
+  hemU?: [number, number];
   /** 服ごとのしわの形を決める乱数の種 */
   seed?: number;
   /** プリーツスカート */
@@ -1365,6 +1367,7 @@ export function buildGarment(
       swatchMatch: paint.swatchMatch,
       shoeRoom: fig.shoeRoom,
       hemRatio: paint.hemRatio,
+      hemU: paint.hemU,
     },
     layers,
     paint.cloth && { spec: paint.cloth, seed: paint.seed ?? 1, pleats: paint.pleats },

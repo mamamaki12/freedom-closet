@@ -140,6 +140,8 @@ legend {
 .text {
   width: 100%;
   font: inherit;
+  /* 16px より小さいと、iPhone で入力するときに画面が拡大される */
+  font-size: 1rem;
   color: inherit;
   background: transparent;
   border: 1px solid var(--line);

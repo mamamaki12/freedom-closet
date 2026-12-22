@@ -1,6 +1,7 @@
-import type { GarmentAnalysis, Pattern } from '../../domain/types';
+import type { Cut, GarmentAnalysis, GarmentInfo, Pattern } from '../../domain/types';
 import type { AnalyzeOptions, ClosetAI, OutfitInput, PurchaseInput } from '../types';
 import {
+  classifyCut,
   classifyGarment,
   DEFAULT_LOCAL_MODEL,
   modelSeemsDownloaded,
@@ -53,6 +54,15 @@ export class LocalAI implements ClosetAI {
       };
     }
     return mergeAnalysis(classified, palette);
+  }
+
+  async guessCut(
+    photo: Blob,
+    g: Pick<GarmentInfo, 'category' | 'subType'>,
+  ): Promise<Cut | undefined> {
+    // このためだけに、大きなモデルをダウンロードさせない
+    if (!modelSeemsDownloaded(this.modelId)) return undefined;
+    return classifyCut(photo, this.modelId, g.category, g.subType);
   }
 
   async suggestOutfits(input: OutfitInput) {
@@ -126,5 +136,11 @@ export function mergeAnalysis(classified: Classified, palette: Palette): Garment
     .filter((r) => r.label.category === top.label.category)
     .reduce((s, r) => s + r.score, 0);
   const confidence = Math.min(1, sameCategory) * (pattern !== 'solid' ? 0.85 : 1);
-  return { ...base, category: top.label.category, subType: top.label.subType, confidence };
+  return {
+    ...base,
+    category: top.label.category,
+    subType: top.label.subType,
+    cut: classified.cut,
+    confidence,
+  };
 }

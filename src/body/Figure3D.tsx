@@ -2,10 +2,11 @@
 import { Rotate3d, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackToClose } from '../components/back';
 import { OutfitFigure } from '../components/OutfitFigure';
 import { bodyShape } from '../domain/look';
 import type { Profile } from '../domain/profile';
-import type { Garment } from '../domain/types';
+import { toInfo, type Garment } from '../domain/types';
 import { defaultScan } from './measure';
 import type { BodyScan } from './types';
 
@@ -48,6 +49,7 @@ export function Viewer3D({
   const ref = useRef<HTMLCanvasElement>(null);
   const build = useScene(scan, items, scale, profile);
   const [error, setError] = useState(false);
+  useBackToClose(!!onClose, () => onClose?.());
   useEffect(() => {
     let stop: (() => void) | undefined;
     let alive = true;
@@ -112,7 +114,7 @@ export function Figure3D({
   const [open, setOpen] = useState(false);
   // 服の種類・色・体型が変わったときだけ描き直す
   const key =
-    items.map((g) => `${g.id}:${g.subType}:${g.color}`).join('|') + profileJson + (scan?.at ?? '');
+    items.map((g) => JSON.stringify(toInfo(g))).join('|') + profileJson + (scan?.at ?? '');
   const stable = useMemo(() => items, [key]);
   const build = useScene(body, stable, scale, profile);
 

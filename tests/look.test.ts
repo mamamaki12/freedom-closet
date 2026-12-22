@@ -56,6 +56,42 @@ describe('lookShape', () => {
     });
   });
 
+  it('袖と丈は、写真から見たものや本人が選んだものを名前より優先する', () => {
+    expect(lookShape({ category: 'tops', subType: 'Tシャツ', sleeve: 'long' })).toMatchObject({
+      sleeve: 'long',
+    });
+    expect(lookShape({ category: 'tops', subType: 'シャツ', sleeve: 'short' })).toMatchObject({
+      sleeve: 'short',
+      neck: 'collar',
+    });
+    expect(
+      lookShape({ category: 'onepiece', subType: 'ワンピース', sleeve: 'none' }),
+    ).toMatchObject({ sleeve: 'none' });
+    expect(lookShape({ category: 'outer', subType: 'ダウン', length: 'middle' })).toMatchObject({
+      length: 'middle',
+      puffy: true,
+    });
+  });
+
+  it('名前に書いてある袖と丈も使う', () => {
+    expect(lookShape({ category: 'tops', subType: '長袖Tシャツ' })).toMatchObject({
+      sleeve: 'long',
+    });
+    expect(lookShape({ category: 'tops', subType: 'ロングスリーブTシャツ' })).toMatchObject({
+      sleeve: 'long',
+      hem: 'normal',
+    });
+    expect(lookShape({ category: 'tops', subType: '半袖シャツ' })).toMatchObject({
+      sleeve: 'short',
+    });
+    expect(lookShape({ category: 'onepiece', subType: 'ノースリーブワンピース' })).toMatchObject({
+      sleeve: 'none',
+    });
+    expect(lookShape({ category: 'outer', subType: 'ロングダウン' })).toMatchObject({
+      length: 'long',
+    });
+  });
+
   it('服の種類の名前から、えりの形を決める', () => {
     const neck = (category: 'tops' | 'outer' | 'onepiece', subType: string) =>
       (lookShape({ category, subType }) as { neck?: string }).neck;

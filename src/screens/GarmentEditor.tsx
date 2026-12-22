@@ -5,6 +5,7 @@ import { ColorChips, ColorDot, usePhotoUrl } from '../components/common';
 import { ICON } from '../components/icons';
 import { guessFabric } from '../body/fabric';
 import { COLORS } from '../domain/colors';
+import { cutChoices, cutOf } from '../domain/look';
 import { PRESETS, applyPreset } from '../domain/presets';
 import { CLOTHING_SIZES, SHOE_SIZES } from '../domain/profile';
 import {
@@ -45,7 +46,15 @@ export function detailSummary(d: Draft): string {
       ? '通年'
       : d.seasons.map((s) => SEASON_LABELS[s]).join('・') || '季節なし';
   const material = d.material ? `／${FABRIC_LABELS[d.material]}` : '';
-  return `${seasons}／${FORMALITY_LABELS[d.formality]}／${WARMTH_LABELS[d.warmth - 1]}${material}`;
+  const cut = cutOf(d);
+  const choices = cutChoices(d);
+  const shape = [
+    choices.sleeve.find(([v]) => v === cut.sleeve)?.[1],
+    choices.length.find(([v]) => v === cut.length)?.[1],
+  ]
+    .filter(Boolean)
+    .join('・');
+  return `${shape ? `${shape}／` : ''}${seasons}／${FORMALITY_LABELS[d.formality]}／${WARMTH_LABELS[d.warmth - 1]}${material}`;
 }
 
 export function GarmentEditor({
@@ -82,6 +91,8 @@ export function GarmentEditor({
   // 一覧にないサイズ（「W30」など）も選ばれた状態で見せる
   const sizeChoices =
     value.size && !baseSizes.includes(value.size) ? [value.size, ...baseSizes] : baseSizes;
+  const cut = cutOf(value);
+  const choices = cutChoices(value);
   const toggleSeason = (s: Season) =>
     set({
       seasons: value.seasons.includes(s)
@@ -135,7 +146,7 @@ export function GarmentEditor({
             className={`chip${showCustom ? ' on' : ''}`}
             onClick={() => {
               setCustom(true);
-              set({ category, subType: '' });
+              set({ category, subType: '', sleeve: undefined, length: undefined });
             }}
           >
             その他
@@ -147,7 +158,9 @@ export function GarmentEditor({
             className="text"
             value={value.subType}
             placeholder="服の名前（例：ポロシャツ）"
-            onChange={(e) => set({ category, subType: e.target.value })}
+            onChange={(e) =>
+              set({ category, subType: e.target.value, sleeve: undefined, length: undefined })
+            }
             maxLength={40}
             autoFocus
           />
@@ -229,6 +242,43 @@ export function GarmentEditor({
           <ChevronRight className="fold-chevron" {...ICON} />
         </summary>
         <div className="more-body">
+          {/* 写真から見た袖と丈。違っていたら選び直せる */}
+          {choices.length.length > 0 && (
+            <>
+              <p className="hint">
+                {choices.sleeve.length > 0 ? '袖と丈' : '丈'}（着たときのイメージの形）
+              </p>
+              {choices.sleeve.length > 0 && (
+                <div className="chips" aria-label="袖">
+                  {choices.sleeve.map(([v, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`chip${cut.sleeve === v ? ' on' : ''}`}
+                      aria-pressed={cut.sleeve === v}
+                      onClick={() => set({ sleeve: v })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="chips" aria-label="丈">
+                {choices.length.map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className={`chip${cut.length === v ? ' on' : ''}`}
+                    aria-pressed={cut.length === v}
+                    onClick={() => set({ length: v })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="hint">季節・きれいめ度・厚さ</p>
+            </>
+          )}
           <div className="chips">
             {SEASONS.map((s) => (
               <button

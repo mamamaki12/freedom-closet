@@ -75,6 +75,44 @@ describe('suggestOutfitsLocal', () => {
     expect(new Set(shoes).size).toBeGreaterThan(1);
   });
 
+  it('寒い日のサンダルや、真夏のブーツは、ほかに靴があれば出さない', () => {
+    const shoes = [
+      g({ id: 's2', category: 'shoes', color: 'beige', subType: 'サンダル', seasons: ['summer'] }),
+      g({
+        id: 's3',
+        category: 'shoes',
+        color: 'black',
+        subType: 'ブーツ',
+        seasons: ['autumn', 'winter'],
+      }),
+    ];
+    const used = (temperatureC: number) =>
+      (['everyday', 'work', 'outdoor'] as const).flatMap((purpose) =>
+        suggestOutfitsLocal(
+          [...closet, ...shoes],
+          { mustInclude: [], purpose, temperatureC },
+          [],
+        ).flatMap((o) => o.garmentIds),
+      );
+    expect(used(6)).not.toContain('s2');
+    expect(used(33)).not.toContain('s3');
+  });
+
+  it('靴だけ違う案を並べない（ほかの服の案があるとき）', () => {
+    const res = suggestOutfitsLocal(
+      [
+        ...closet,
+        g({ id: 's2', category: 'shoes', color: 'black', subType: '革靴' }),
+        // 点数が飛び抜けて高い1着があっても、3案とも同じ服にはしない
+        g({ id: 'd1', category: 'onepiece', color: 'navy', subType: 'ワンピース' }),
+      ],
+      { mustInclude: [], purpose: 'everyday', temperatureC: 6 },
+      [],
+    );
+    const clothes = res.map((o) => o.garmentIds.filter((id) => !id.startsWith('s')).join('+'));
+    expect(new Set(clothes).size).toBe(3);
+  });
+
   it('最大3案で、使いたい服が必ず入る', () => {
     const res = suggestOutfitsLocal(
       closet,
