@@ -873,3 +873,34 @@ it('立ちえりの前は、のどより外にある', async () => {
   const top = Math.min(yRange(collar)[1], fit.marks.chinY - 0.004);
   expect(front(collar, top - 0.02, 1)).toBeGreaterThan(front(fit.body, top - 0.02, top));
 });
+
+it('シャツの上に着たコートの前は、腰のつなぎ目で段にならない', async () => {
+  const h = await load();
+  const profile = { heightCm: 190, weightKg: 70, fit: 'mens' as const };
+  const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+  const cloth = { spec: FABRIC_SPECS.wool, seed: 1 };
+  const layers = new Layers(fit.marks.torsoCz);
+  const wear = (shape: LookShape) => garmentPieces(h, fit, shape, {}, layers, cloth);
+  wear({ kind: 'pants', length: 'full', width: 'regular' });
+  wear({ kind: 'top', sleeve: 'long', hem: 'normal', neck: 'collar' });
+  const coat = wear({
+    kind: 'outer',
+    sleeve: 'long',
+    length: 'middle',
+    neck: 'lapel',
+    puffy: false,
+  });
+  // 前のまん中の、つなぎ目のすぐ上（上の布）とすぐ下（下の布）の z
+  const cut = fit.marks.crotchY + 0.1;
+  const z = (y0: number, y1: number) => {
+    let v = -Infinity;
+    for (const p of coat) {
+      const pos = p.geometry.getAttribute('position');
+      for (const i of p.geometry.getIndex()!.array)
+        if (Math.abs(pos.getX(i)) < 0.004 && pos.getY(i) > y0 && pos.getY(i) < y1)
+          v = Math.max(v, pos.getZ(i));
+    }
+    return v;
+  };
+  expect(Math.abs(z(cut - 0.0005, cut + 0.005) - z(cut - 0.008, cut - 0.0015))).toBeLessThan(0.002);
+});

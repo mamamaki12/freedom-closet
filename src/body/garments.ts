@@ -1695,6 +1695,21 @@ function tautRing(rim: [number, number][], y: number, m: Marks): Ring | undefine
   };
 }
 
+/** 面（index の end まで）を高さ y で水平に切った、切り口の点 [x, z] */
+function sliceAt(g: THREE.BufferGeometry, end: number, y: number): [number, number][] {
+  const pos = g.getAttribute('position');
+  const idx = g.getIndex()!;
+  const out: [number, number][] = [];
+  for (let k = 0; k < end; k++) {
+    const [i, j] = [idx.getX(k), idx.getX(k % 3 === 2 ? k - 2 : k + 1)];
+    const [a, b] = [pos.getY(i) - y, pos.getY(j) - y];
+    if (a < 0 === b < 0) continue;
+    const t = a / (a - b);
+    out.push([lerp(pos.getX(i), pos.getX(j), t), lerp(pos.getZ(i), pos.getZ(j), t)]);
+  }
+  return out;
+}
+
 /** 高さごとの、布をぴんと渡した輪（その高さの近くの点から作る） */
 function tautRings(
   verts: Iterable<number>,
@@ -1730,10 +1745,21 @@ function fillToHem(upper: THREE.BufferGeometry, lower: THREE.BufferGeometry, y: 
   );
   const taut = tautRings(verts, (i) => [pos.getX(i), pos.getY(i), pos.getZ(i)], m);
   const low = lower.getAttribute('position');
-  const below: [number, number][] = [];
-  for (let i = 0; i < low.count; i++)
-    if (Math.abs(low.getY(i) - y + 0.006) < 0.003) below.push([low.getX(i), low.getZ(i)]);
-  const hem = tautRing(below, y, m);
+  // 切り落とした、面に使わない頂点は数えない
+  const lowVerts = new Set(lower.getIndex()!.array);
+  // 下の布も、つなぎ目の近くは、前のまん中などのくぼみを埋める（中の服に左右だけ押し出されて、まん中が段になるため）
+  const lowTaut = tautRings(lowVerts, (i) => [low.getX(i), low.getY(i), low.getZ(i)], m);
+  for (const i of lowVerts) {
+    const cz = m.torsoCz(low.getY(i));
+    const [x, dz] = [low.getX(i), low.getZ(i) - cz];
+    const own = Math.hypot(x, dz);
+    const need = (lowTaut(low.getY(i))?.(x, dz) ?? 0) - own;
+    const k =
+      1 + (Math.max(0, need) * (1 - smooth((y - low.getY(i)) / 0.15))) / Math.max(own, 1e-6);
+    low.setX(i, x * k);
+    low.setZ(i, cz + dz * k);
+  }
+  const hem = tautRing(sliceAt(lower, lower.getIndex()!.count, y - 0.006), y, m);
   for (const i of verts) {
     const up = pos.getY(i) - y;
     const cz = m.torsoCz(pos.getY(i));
@@ -1753,6 +1779,18 @@ function fillToHem(upper: THREE.BufferGeometry, lower: THREE.BufferGeometry, y: 
     n.lerp(new THREE.Vector3(x / own, n.y * 0.5, dz / own), turn).normalize();
     nrm.setXYZ(i, n.x, n.y, n.z);
   }
+  // 上の布のほうが太い向き（しわのふくらみなど）は、下の布を、つなぎ目へ近いほど同じ太さまで広げる
+  const above = tautRing(sliceAt(upper, upper.groups[2].start, y + 0.001), y, m);
+  if (above && hem)
+    for (const i of lowVerts) {
+      const cz = m.torsoCz(low.getY(i));
+      const [x, dz] = [low.getX(i), low.getZ(i) - cz];
+      const own = Math.hypot(x, dz);
+      const wide = Math.max(0, above(x, dz) - hem(x, dz)) * (1 - smooth((y - low.getY(i)) / 0.12));
+      if (own < 1e-6 || wide <= 0) continue;
+      low.setX(i, x * (1 + wide / own));
+      low.setZ(i, cz + dz * (1 + wide / own));
+    }
   // くぼみの中で折り返していた三角形は、平らに伸ばすと裏返って重なる。上に表の布があるので、つぶして消す
   const index = upper.getIndex()!;
   const near = new Set(verts);
