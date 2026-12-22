@@ -262,7 +262,7 @@ export interface CutSpec {
    * 分けた面ごとに、量が正かどうかから材質と見本の座標の測り方を決める（classify）。
    * こうすると前と背中・袖と胴の境目も、メッシュの辺に沿ったギザギザにならず、なめらかな線になる
    */
-  fields?: ((i: number) => number)[];
+  fields?: ((i: number, at: Float32Array) => number)[];
   /**
    * 面の材質（0: 前＝写真1枚、1: 背中・パンツなど＝生地の見本、2: 袖＝袖の見本）と、
    * 生地の見本の座標をどの区切りで測るか（左右の袖・左右の脚など）
@@ -285,7 +285,7 @@ export interface CutSpec {
    * 前と背中の境目で 1 にすると、写真が背中の見本へ継ぎ目なくつながる
    */
   photoFade?: {
-    side: (i: number) => number;
+    side: (i: number, at: Float32Array) => number;
     band?: (u: number) => number;
     /** 前と背中を分ける fields の番号。その境目に作る点は見本だけ（1）にする */
     seam?: number;
@@ -345,8 +345,8 @@ export function cutPiece(
     for (let e = 0; e < 3; e++) vals.push(full[i * 3 + e]);
     // 切り口の位置は両はしの値の比で決めるので、値は有限にしておく
     vals.push(clamp(spec.keep(i, p), -1e3, 1e3));
-    for (const f of F) vals.push(clamp(f(i), -1e3, 1e3));
-    vals.push(spec.photoFade ? clamp(spec.photoFade.side(i), 0, 1) : 0);
+    for (const f of F) vals.push(clamp(f(i, p), -1e3, 1e3));
+    vals.push(spec.photoFade ? clamp(spec.photoFade.side(i, p), 0, 1) : 0);
     vals.push(mesh.parts[i * 4 + 1], mesh.parts[i * 4 + 2]);
   }
   const from: number[] = []; // 作った点の両はし
@@ -911,24 +911,17 @@ const neckLoop = (m: Marks) => (cx: number, cy: number) => cy > m.chestY && Math
 
 /**
  * 本体（写真1枚）を脇に向かって生地の見本に切り替える割合（cutPiece の photoFade）。
- * 体の上の位置の、胴の軸のまわりの向き（前のまん中が 0、真横が 1）で from から to にかけて写真から見本へ移り、
- * 真横の少し手前で見本だけになる（前と背中の境目も体の上の位置で決めているので、境目ではちょうど見本だけ）。
+ * 服の上の位置の、胴の軸のまわりの向き（前のまん中が 0、真横が 1）で from から to にかけて写真から見本へ移り、
+ * 真横の少し手前で見本だけになる（前と背中の境目も服の上の位置で決めているので、境目ではちょうど見本だけ）。
  * 写真の左右のはしの袖が写っているところ（はしから sleeveBand まで）も見本にする
  */
-function sideFade(
-  ctx: Ctx,
-  pos: Float32Array,
-  seam: number,
-  from: number,
-  to: number,
-): CutSpec['photoFade'] {
+function sideFade(ctx: Ctx, seam: number, from: number, to: number): CutSpec['photoFade'] {
   const { m, sleeveBand: band } = ctx;
   return {
     seam,
-    side: (i) => {
+    side: (i, at) => {
       const a =
-        Math.atan2(Math.abs(pos[i * 3]), pos[i * 3 + 2] - m.torsoCz(pos[i * 3 + 1])) /
-        (Math.PI / 2);
+        Math.atan2(Math.abs(at[i * 3]), at[i * 3 + 2] - m.torsoCz(at[i * 3 + 1])) / (Math.PI / 2);
       return smooth((a - from) / (to - from));
     },
     band:
@@ -1213,7 +1206,8 @@ function upperPiece(
     // 背中は写真の裏返しではなく生地の見本にする（前のプリントやボタンが背中に出ないように）
     fields: [
       (i) => mesh.parts[i * 4 + 1] - 0.5,
-      (i) => pos[i * 3 + 2] - m.torsoCz(pos[i * 3 + 1]),
+      // 前か背中かは、垂らしたあとの服の位置で分ける（股の下の面は、垂らすと前後が入れかわることがある）
+      (i, at) => at[i * 3 + 2] - m.torsoCz(at[i * 3 + 1]),
       (i) => pos[i * 3],
     ],
     classify: ([arm, front, left]) =>
@@ -1259,7 +1253,7 @@ function upperPiece(
         }
       : undefined,
     photoRect: opts.photoRect,
-    photoFade: sideFade(ctx, pos, 1, opts.fade[0], opts.fade[1]),
+    photoFade: sideFade(ctx, 1, opts.fade[0], opts.fade[1]),
     swatchMatch: ctx.match && { ...ctx.match, near: ctx.tile },
     layers: ctx.layers,
     torso: (i) => !isArm(i),
@@ -1358,11 +1352,11 @@ function skirtPiece(
     // 下に向かって少し広がる
     ease: (i) => opts.ease + Math.max(0, m.hipY - pos[i * 3 + 1]) * opts.flare,
     // 後ろ半分は生地の見本
-    fields: [(i) => pos[i * 3 + 2] - m.torsoCz(pos[i * 3 + 1])],
+    fields: [(i, at) => at[i * 3 + 2] - m.torsoCz(at[i * 3 + 1])],
     classify: ([front]) => ({ g: opts.swatchBody || !front ? 1 : 0, chart: 0 }),
     swatchUv: (i) => [pos[i * 3] / ctx.tile[0], pos[i * 3 + 1] / ctx.tile[1]],
     photoRect: opts.photoRect,
-    photoFade: opts.fade && sideFade(ctx, pos, 0, opts.fade[0], opts.fade[1]),
+    photoFade: opts.fade && sideFade(ctx, 0, opts.fade[0], opts.fade[1]),
     swatchMatch: opts.fade && ctx.match && { ...ctx.match, near: ctx.tile, plane: opts.plane },
     layers: ctx.layers,
     soft: ctx.cloth && {
