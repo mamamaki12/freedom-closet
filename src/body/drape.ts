@@ -813,9 +813,10 @@ export function hems(
     const oz = qz - along * tz;
     const ol = Math.hypot(ox, oy, oz) || 1;
     for (const v of [id[e.a], id[e.b]]) {
-      E[v * 3] += ox / ol;
-      E[v * 3 + 1] += oy / ol;
-      E[v * 3 + 2] += oz / ol;
+      // 長い辺ほど重く（切り口にできるごく短い辺の、当てにならない向きで、折り返しが外へ出ないように）
+      E[v * 3] += (ox / ol) * tl;
+      E[v * 3 + 1] += (oy / ol) * tl;
+      E[v * 3 + 2] += (oz / ol) * tl;
     }
   }
   for (let w = 0; w < W; w++) {
@@ -839,15 +840,20 @@ export function hems(
     const w = id[v];
     const o = pos.length / 3;
     made.set(key, o);
+    // 折り返しは面に沿わせる（E に法線の向きが混ざると、見返しが面の外へ出る）
+    const dot = (k: number) => m.nrm[v * 3 + k] * E[w * 3 + k];
+    const out = dot(0) + dot(1) + dot(2);
+    const len = Math.sqrt(Math.max(0.01, 1 - out * out));
     for (let k = 0; k < 3; k++) {
       const N = m.nrm[v * 3 + k];
-      const Ev = E[w * 3 + k];
+      const Ev = (E[w * 3 + k] - N * out) / len;
       if (j < STEPS.length) {
         const f = STEPS[j];
         pos.push(m.pos[v * 3 + k] + Ev * r * Math.sin(f) - N * r * (1 - Math.cos(f)));
         nrm.push(N * Math.cos(f) + Ev * Math.sin(f));
       } else {
-        pos.push(m.pos[v * 3 + k] - N * thick - Ev * FACING);
+        // 上の端は少し内へ倒す（ふくらんだ中綿の服で、すその近くの表へ出て線に見えないように）
+        pos.push(m.pos[v * 3 + k] - N * (thick + FACING * 0.3) - Ev * FACING);
         nrm.push(-N);
       }
     }

@@ -129,6 +129,12 @@ export function smoothNormals(
   return cur;
 }
 
+/** なめらかな max(a, b)。同じくらいの値のところ（幅 soft）で、少し大きめになる */
+function softMax(a: number, b: number, soft: number): number {
+  const e = b - a;
+  return a + (e > 6 * soft ? e : soft * Math.log1p(Math.exp(e / soft)));
+}
+
 /** 模様の貼り方：whole は写真を1枚そのまま、swatch は生地の模様を敷き詰める */
 export type UvMode = 'whole' | 'swatch';
 export type Group = 0 | 1 | 2;
@@ -174,17 +180,25 @@ export class Layers {
     return own && lerp(row(y0) || own, row(y0 + 1) || own, g - y0);
   }
 
-  /** p の頂点 verts を、すでに着た服より gap だけ外へ出す */
-  push(p: Float32Array, verts: Iterable<number>, gap = 0.003): void {
+  /**
+   * p の頂点 verts を、すでに着た服より gap だけ外へ出す。
+   * from があれば、その高さから下がる布とみなす：中の服のすそで外へ出た布は、その下でもへこまず、ほぼまっすぐ落ちる
+   */
+  push(p: Float32Array, verts: Iterable<number>, from?: number, gap = 0.003): void {
     for (const i of verts) {
       const x = p[i * 3];
       const y = p[i * 3 + 1];
       const z = p[i * 3 + 2];
       const cz = this.axisZ(y);
       const r = Math.hypot(x, z - cz);
-      const need = this.outer(x, y, z);
-      if (need <= 0 || r >= need + gap || r < 1e-5) continue;
-      const k = (need + gap) / r;
+      let need = this.outer(x, y, z);
+      for (let up = y + 0.01; from !== undefined && up < from; up += 0.01)
+        need = Math.max(need, this.outer(x, up, this.axisZ(up) + z - cz) - (up - y) * 0.06);
+      if (need <= 0 || r < 1e-5) continue;
+      // 下がる布は、押し出したところとの境目に折れ目（陰の線）ができないように、なめらかに移る
+      const want = from === undefined ? Math.max(r, need + gap) : softMax(r, need + gap, 0.004);
+      if (want <= r) continue;
+      const k = want / r;
       p[i * 3] = x * k;
       p[i * 3 + 2] = cz + (z - cz) * k;
     }
@@ -355,6 +369,8 @@ export interface CutSpec {
   around?: { cz: (y: number) => number; from: number };
   /** 重ね着（下に着た服より外へ出し、この服も覚える）。torso は腕でない頂点 */
   layers?: Layers;
+  /** この高さから下がる布（Layers.push の from） */
+  hangFrom?: number;
   torso?: (i: number) => boolean;
   /** しわ・ひだ・すその厚み（drape.ts）。なければ切り出したまま。levels は面を細かくする回数 */
   soft?: { opts: DrapeOpts; levels?: number; skipHem?: (cx: number, cy: number) => boolean };
@@ -385,7 +401,7 @@ export function cutPiece(
   if (spec.layers) {
     const torso: number[] = [];
     for (let i = 0; i < n; i++) if (!spec.torso || spec.torso(i)) torso.push(i);
-    spec.layers.push(p, torso);
+    spec.layers.push(p, torso, spec.hangFrom);
   }
   // 法線は切る前のメッシュ全体から取り、継ぎ目や切り口で陰影が途切れないようにする
   const full = vertexNormals(p, mesh.index);
@@ -1300,8 +1316,17 @@ function upperPiece(
       let c = neck.keep(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]);
       if (!isArm(i)) c = Math.min(c, at[i * 3 + 1] - (opts.cutY ?? opts.hemY));
       const k = aux.armK[i];
-      if (k >= 0) c = Math.min(c, sleeve - k);
-      return c;
+      if (sleeve > 0.1) return k >= 0 ? Math.min(c, sleeve - k) : c;
+      // 袖なし：肩先からわきの下へ、少し内にかたむけてまっすぐ切る（腕に直角に切ると、短い袖のように残る）
+      const x = Math.abs(pos[i * 3]);
+      const up = pos[i * 3 + 1] - m.shoulderY;
+      const s = m.shoulder[pos[i * 3] < 0 ? 0 : 1];
+      // わきの下より下は急に内へ（腕の内側に布を残さない）。胴に近い点は残す（わきに穴をあけない）
+      const w = mesh.parts[i * 4 + 1];
+      const arm = smooth((w - 0.1) / 0.5);
+      const edge = Math.abs(s[0]) + 0.012 + up * 0.25;
+      if (w > 0.05) return Math.min(c, edge + lerp(0.015, Math.min(0, up + 0.045) * 1.5, arm) - x);
+      return up > -0.1 && x > Math.abs(s[0]) - 0.04 ? Math.min(c, 0.01) : c;
     },
     ease: (i, up) => {
       // 肩の上は布が体にのるので、横や胸ほど離れない（離すと、えりの横がつばさのように持ち上がる）
@@ -1536,6 +1561,10 @@ function skirtPiece(
     drape:
       join &&
       ((p) => {
+        // 体（と下着）が、まっすぐ落とした布から出ないように
+        const skin = new Layers(m.torsoCz);
+        const { index, parts } = human.tights;
+        skin.add(fit.tights, index, (i) => parts[i * 4 + 1] < 0.5);
         // スカートの形の、つなぎ目の高さでの太さ
         const shape = new Layers(m.torsoCz);
         shape.add(p, mesh.index, () => true);
@@ -1556,6 +1585,7 @@ function skirtPiece(
           p[i] = (x / own) * r;
           p[i + 2] = lerp(m.torsoCz(join.y), cz, k) + (dz / own) * r;
         }
+        skin.push(p, Array(p.length / 3).keys(), join.y, 0.007);
       }),
     // 下に向かって少し広がる
     ease: (i) => opts.ease + Math.max(0, m.hipY - pos[i * 3 + 1]) * opts.flare,
@@ -1569,6 +1599,7 @@ function skirtPiece(
     swatchMatch: opts.fade && ctx.match && { ...ctx.match, near: ctx.tile, plane: opts.plane },
     around: opts.fade && { cz: m.torsoCz, from: opts.fade[0] },
     layers: ctx.layers,
+    hangFrom: join?.y,
     soft: ctx.cloth && {
       opts: join?.folds ?? {
         spec: ctx.cloth.spec,
@@ -1604,9 +1635,7 @@ function overShoes(p: Float32Array, room: ShoeRoom) {
     const dz = p[i * 3 + 2] - cz;
     const d = Math.hypot(dx, dz);
     if (d < 1e-6) continue;
-    // なめらかな max(d, need)
-    const e = need - d;
-    const d2 = d + (e > 6 * SOFT ? e : SOFT * Math.log1p(Math.exp(e / SOFT)));
+    const d2 = softMax(d, need, SOFT);
     if (d2 <= d) continue;
     p[i * 3] = cx + (dx * d2) / d;
     p[i * 3 + 2] = cz + (dz * d2) / d;

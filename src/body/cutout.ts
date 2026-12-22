@@ -1,19 +1,45 @@
 // 服の写真から、服だけを切り抜く（端末の中で動く切り抜きAI）。
 // モデルは U2-Netp（Apache-2.0、約4.6MB、アプリに同梱）。写真は外に送らない。
 // 動かせない端末（古いブラウザなど）では undefined を返し、呼ぶ側は写真のふちの色から切り抜く方法を使う。
-import type { InferenceSession, Tensor } from 'onnxruntime-web';
 import modelUrl from './assets/u2netp.onnx?url';
+import type { CutoutReply, CutoutRequest } from './cutout.worker';
+import { createModel, SIZE, type Ort, type RunModel } from './cutoutModel';
 
-/** モデルに入れる写真の大きさ（正方形） */
-const SIZE = 320;
 const MEAN = [0.485, 0.456, 0.406];
 const STD = [0.229, 0.224, 0.225];
 
-type Ort = typeof import('onnxruntime-web');
+let loading: Promise<RunModel | undefined> | undefined;
 
-let loading: Promise<{ ort: Ort; session: InferenceSession } | undefined> | undefined;
+/** 別のスレッドで動かす。1件ずつ順に頼む（返事は頼んだ順に返る） */
+async function inWorker(ort: Ort, model: Uint8Array): Promise<RunModel | undefined> {
+  const worker = new Worker(new URL('./cutout.worker.ts', import.meta.url), { type: 'module' });
+  let queue: Promise<unknown> = Promise.resolve();
+  const ask = (msg: CutoutRequest) => {
+    const answer = queue.then(
+      () =>
+        new Promise<CutoutReply>((resolve) => {
+          worker.onmessage = (e: MessageEvent<CutoutReply>) => resolve(e.data);
+          worker.onerror = () => resolve({ ok: false });
+          worker.postMessage(msg);
+        }),
+    );
+    queue = answer;
+    return answer;
+  };
+  const { wasmPaths, wasmBinary } = ort.env.wasm;
+  const { ok } = await ask({ model, wasm: { wasmPaths, wasmBinary } });
+  if (!ok) {
+    worker.terminate();
+    return undefined;
+  }
+  return async (input) => {
+    const { out } = await ask({ input });
+    if (!out) throw new Error('切り抜きできませんでした');
+    return out;
+  };
+}
 
-async function load(): Promise<{ ort: Ort; session: InferenceSession } | undefined> {
+async function load(): Promise<RunModel | undefined> {
   // 服の判定（transformers.js）と同じ ONNX Runtime を使う。先に読み込むと、
   // wasm の置き場所などの設定が transformers.js と同じになる（同じものを2回ダウンロードしない）
   await import('@huggingface/transformers');
@@ -21,16 +47,8 @@ async function load(): Promise<{ ort: Ort; session: InferenceSession } | undefin
   const res = await fetch(modelUrl);
   if (!res.ok) throw new Error(`切り抜きのモデルを読み込めませんでした（${res.status}）`);
   const model = new Uint8Array(await res.arrayBuffer());
-  const gpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
-  for (const ep of gpu ? ['webgpu', 'wasm'] : ['wasm']) {
-    try {
-      const session = await ort.InferenceSession.create(model, { executionProviders: [ep] });
-      return { ort, session };
-    } catch {
-      // WebGPU で作れない端末は wasm（CPU）で
-    }
-  }
-  return undefined;
+  // 別のスレッドで動かせない端末では、画面と同じスレッドで
+  return (await inWorker(ort, model).catch(() => undefined)) ?? createModel(ort, model);
 }
 
 function model() {
@@ -99,8 +117,8 @@ export async function garmentMatte(
   w: number,
   h: number,
 ): Promise<Float32Array | undefined> {
-  const m = await model();
-  if (!m) return undefined;
+  const run = await model();
+  if (!run) return undefined;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -109,14 +127,7 @@ export async function garmentMatte(
   ctx.drawImage(photo, 0, 0, SIZE, SIZE);
   const input = toInput(ctx.getImageData(0, 0, SIZE, SIZE).data, SIZE * SIZE);
   try {
-    const feeds: Record<string, Tensor> = {
-      [m.session.inputNames[0]]: new m.ort.Tensor('float32', input, [1, 3, SIZE, SIZE]),
-    };
-    const out = await m.session.run(feeds);
-    const first = out[m.session.outputNames[0]];
-    const data = (await first.getData()) as Float32Array;
-    for (const t of Object.values(out)) t.dispose?.();
-    return resize(normalize(data.slice(0, SIZE * SIZE)), SIZE, w, h);
+    return resize(normalize(await run(input)), SIZE, w, h);
   } catch {
     return undefined;
   }

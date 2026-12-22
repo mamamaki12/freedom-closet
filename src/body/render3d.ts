@@ -61,6 +61,9 @@ function canvasOf(w: number, h: number) {
   return c;
 }
 
+/** 長い計算の合間に、画面の処理（タップ・スクロール・描き直し）へいったん渡す */
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 /**
  * 服の写真から、1枚貼る用（服の範囲いっぱいに、背景はまわりの服の色で埋める）と、
  * 敷き詰める用の生地の見本（胴・袖）を作る。
@@ -100,6 +103,7 @@ export async function garmentTextures(
     const m = dropBackground(img, mask, !!opts.solid);
     if (plausible(m, w, h)) mask = m;
   }
+  await breathe();
   const ok = !!mask;
   const plan = planSwatches(img, mask, kind);
   const [x0, x1, y0, y1] = plan.box;
@@ -152,7 +156,9 @@ export async function garmentTextures(
     // 床に置いた写真のシワ・折り目の濃淡をならす（着たときは違う形のシワになるので、写真のものは残さない）
     const onCloth = new Uint8Array(whole.width * whole.height);
     for (let i = 0; i < onCloth.length; i++) onCloth[i] = data.data[i * 4 + 3] ? 1 : 0;
+    await breathe();
     flattenShading(data.data, whole.width, whole.height, onCloth, { range: shadingRange });
+    await breathe();
     // 無地の服には柄がないので、残った大きな影・シワ・ハイライトは、地の色の濃淡として地の色へ寄せる
     if (opts.solid)
       pullToBase(data.data, whole.width, whole.height, onCloth, { scale: 2, darkTol: 1.4 });
@@ -236,7 +242,9 @@ export async function garmentTextures(
       tilt,
     };
   };
+  await breathe();
   const swatch = swatchOf(bodySq);
+  await breathe();
   const sleeve = sleeveSq ? swatchOf(sleeveSq) : undefined;
   bmp.close();
   // 3Dでえりを作る服は、写真のえりのところ（首のまわり）を生地の模様でうめる。
@@ -621,8 +629,13 @@ export async function buildScene(
   // 下に着るものから順に着せ、上に着る服は下の服より外へ出す
   const layers = new Layers(fig.fit.marks.torsoCz);
   const sway = new Sway();
-  for (const g of sorted)
-    person.add(buildGarment(fig, lookShape(g), await paintFor(g), layers, sway));
+  // 写真の模様は先にまとめて頼む（切り抜きAIは別のスレッドなので、待つあいだに次の服の計算ができる）
+  const paints = sorted.map(paintFor);
+  for (const [i, g] of sorted.entries()) {
+    const paint = await paints[i];
+    await breathe();
+    person.add(buildGarment(fig, lookShape(g), paint, layers, sway));
+  }
   scene.userData.sway = sway;
   person.scale.setScalar(scale);
   scene.add(person);
@@ -688,9 +701,12 @@ export async function snapshot(
   }
   scene.environment = environment(shared);
   scene.environmentIntensity = 0.55;
+  const cam = camera(width / height, angle);
+  // 光り方の計算の準備（コンパイル）は、画面を止めずに待つ
+  await shared.compileAsync(scene, cam);
   shared.setPixelRatio(1);
   shared.setSize(width, height, false);
-  shared.render(scene, camera(width / height, angle));
+  shared.render(scene, cam);
   return new Promise((resolve, reject) =>
     shared!.domElement.toBlob(
       (b) => (b ? resolve(URL.createObjectURL(b)) : reject(new Error('画像にできませんでした'))),

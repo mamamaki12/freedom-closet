@@ -274,7 +274,7 @@ export const CUT_PROMPTS: ({ category: Category; prompts: string[]; margin: numb
   {
     category: 'outer',
     sleeve: 'none',
-    margin: 0.8,
+    margin: 1.9,
     prompts: ['a sleeveless vest', 'a puffer vest with no sleeves', 'a gilet'],
   },
   {
@@ -507,12 +507,14 @@ export function guessCut(
         options.map((o) => ({ ...o, value: o.sleeve })),
         usual.sleeve,
       );
-  const length = named.length
-    ? undefined
-    : pick(
-        options.map((o) => ({ ...o, value: o.length })),
-        usual.length,
-      );
+  // ベストは、毛皮や厚い生地だと長いコートと見まちがえやすいので、丈は種類の名前で決める
+  const length =
+    named.length || (category === 'outer' && sleeve === 'none')
+      ? undefined
+      : pick(
+          options.map((o) => ({ ...o, value: o.length })),
+          usual.length,
+        );
   return { ...(sleeve ? { sleeve } : {}), ...(length ? { length } : {}) };
 }
 

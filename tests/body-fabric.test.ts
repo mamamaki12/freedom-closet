@@ -140,6 +140,20 @@ describe('面を細かくする・すその厚み', () => {
     expect(faces(lowerOnly) - faces(t)).toBe(12 * 4 * 2);
     expect(finite(both.pos)).toBe(true);
   });
+
+  it('切り口の近くの面が折れていても、折り返しは布の外へ出ない', () => {
+    // 面の向きは手前（+z）。ふちのすぐ上の点が手前に折れている
+    const m: ClothMesh = {
+      pos: [0, 0, 0, 1, 0, 0, 0.5, 0.5, 1],
+      nrm: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+      attrs: [],
+      groups: [[0, 1, 2]],
+    };
+    const out = hems(m, 0.003, () => false);
+    // 下のふちの2点（x = 0 と 1）から作った折り返しは、布（z = 0）より手前に来ない
+    for (let i = 9; i < out.pos.length; i += 3)
+      if (Math.abs(out.pos[i] - 0.5) > 0.3) expect(out.pos[i + 2]).toBeLessThan(0.0005);
+  });
 });
 
 describe('しわ・ひだ', () => {

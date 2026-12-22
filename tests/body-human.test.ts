@@ -1,7 +1,7 @@
 // 3D の人体モデル（MakeHuman 由来）の読み込みと、体型への当てはめ、服の切り出し
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { garmentPieces, Layers, neighbors, smoothVertical } from '../src/body/garments';
+import { garmentPieces, Layers, neighbors, smoothVertical, underwear } from '../src/body/garments';
 import { blendFor, fitHuman, parseHuman, type Human } from '../src/body/human';
 import { defaultScan } from '../src/body/measure';
 import { ellipse } from '../src/body/sizes';
@@ -439,6 +439,29 @@ describe('服の切り出し', () => {
       expect(seen, shape.kind).toBeGreaterThan(24);
       // 身長の 0.5%（約 8mm）まで
       expect(step, shape.kind).toBeLessThan(0.005);
+    }
+  }, 60000);
+
+  it('ワンピースの腰から、体や下着が出ない（やせ型でも太めでも）', async () => {
+    const h = await load();
+    for (const profile of [
+      { heightCm: 158, weightKg: 50, fit: 'womens' as const },
+      { heightCm: 170, weightKg: 95, fit: 'mens' as const },
+    ]) {
+      const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+      const m = fit.marks;
+      const axis = (y: number): [number, number] => [0, m.torsoCz(y)];
+      const dress = garmentPieces(h, fit, { kind: 'dress', sleeve: 'none', length: 'knee' })
+        .filter((p) => p.body === 'whole')
+        .flatMap((p) => dense(p.geometry, false));
+      const under = dense(underwear(h, fit)!);
+      for (let y = m.crotchY + 0.01; y < m.crotchY + 0.12; y += 0.01) {
+        const cloth = ring(dress, y - 0.004, y + 0.004, axis);
+        ring(under, y - 0.004, y + 0.004, axis).forEach((v, k) => {
+          if (v && cloth[k])
+            expect(cloth[k], `${profile.fit} y=${y.toFixed(2)}`).toBeGreaterThan(v);
+        });
+      }
     }
   }, 60000);
 
