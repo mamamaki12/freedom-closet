@@ -5,6 +5,7 @@ import {
   ShoppingBag,
   Smartphone,
   Sparkles,
+  LogOut,
   Undo2,
   X,
   type LucideIcon,
@@ -20,6 +21,7 @@ import {
 } from 'react';
 import { createAI, type AISettings } from './ai';
 import { useBackToClose } from './components/back';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { errorMessage } from './components/common';
 import { ICON } from './components/icons';
 import type { BodyScan } from './body/types';
@@ -80,6 +82,11 @@ export function App() {
   /** 体の写真から作った体型（数字だけ）。外には送らない */
   const [bodyScan, setBodyScan] = useState<BodyScan | undefined>(loadBodyScan);
   const [notice, setNotice] = useState<string>();
+  /** かぶせた画面に、離れると消えるもの（登録中の写真・直しかけの内容）があるときの確認の文 */
+  const unsaved = useRef<string>(undefined);
+  const setUnsaved = useCallback((message?: string) => void (unsaved.current = message), []);
+  /** 画面を離れてよいか聞いているところ */
+  const [leaving, setLeaving] = useState<{ message: string; go: () => void }>();
   /** いま登録した服の id。クローゼットの一番上にまとめて見せ、ほかのタブへ移ったら忘れる */
   const [justAdded, setJustAdded] = useState<string[]>([]);
   /** 消した服を元に戻せるよう、少しの間だけ覚えておく */
@@ -174,7 +181,13 @@ export function App() {
 
   // 端末の「戻る」：かぶせた画面 → クローゼット → アプリの外、の順にもどる
   useBackToClose(tab !== 'closet', () => moveTab('closet'));
-  useBackToClose(!!sheet, () => setSheet(null));
+  useBackToClose(!!sheet, () => leaveSheet(() => setSheet(null)));
+
+  /** かぶせた画面から離れる。消えてしまうものがあれば、先に確かめる */
+  const leaveSheet = (go: () => void) => {
+    if (sheet && unsaved.current) setLeaving({ message: unsaved.current, go });
+    else go();
+  };
 
   const backupData = { garments, feedback, wears, profile, bodyScan };
   const reminder = backupReminder(garments, lastBackupAt, backupSnooze);
@@ -201,6 +214,8 @@ export function App() {
     setSheet(null);
     setTab(t);
     setNotice(undefined);
+    // 「この服でコーデ」の服は、コーデ画面を離れたら忘れる（外したあとに、また入っていないように）
+    if (t !== 'outfit') setStyleWith((cur) => ({ ...cur, ids: [] }));
     if (t !== 'closet') setJustAdded([]);
   };
 
@@ -290,18 +305,18 @@ export function App() {
               }
               await reload();
             }}
-            onEdit={(garment) => setSheet({ kind: 'edit', garment })}
-            onDone={() => {
-              // 登録した服は、クローゼットの一番上の「いま登録した服」で見せる（帯は出さない）
-              showClosetTop();
-            }}
+            onEdit={(garment) => leaveSheet(() => setSheet({ kind: 'edit', garment }))}
+            onUnsaved={setUnsaved}
+            // 登録した服は、クローゼットの一番上の「いま登録した服」で見せる（帯は出さない）
+            onDone={() => leaveSheet(showClosetTop)}
           />
         ) : sheet?.kind === 'edit' ? (
           <EditGarment
             key={sheet.garment.id}
             garment={sheet.garment}
             wears={wears}
-            onClose={() => setSheet(null)}
+            onUnsaved={setUnsaved}
+            onClose={() => leaveSheet(() => setSheet(null))}
             onSave={async (g) => {
               await db.saveGarment(g);
               // 直した値を判定の記録に反映する（検証用）
@@ -320,7 +335,7 @@ export function App() {
               setSheet(null);
               setUndo({ garment: deleted, label: shortLabel(deleted) });
             }}
-            onStyle={() => styleWithGarment(sheet.garment)}
+            onStyle={() => leaveSheet(() => styleWithGarment(sheet.garment))}
           />
         ) : sheet?.kind === 'body-scan' ? (
           <BodyScanScreen
@@ -437,13 +452,28 @@ export function App() {
         </div>
       )}
 
+      {leaving && (
+        <ConfirmDialog
+          title="この画面を離れますか？"
+          confirmLabel="離れる"
+          confirmIcon={<LogOut {...ICON} />}
+          onConfirm={() => {
+            setLeaving(undefined);
+            leaving.go();
+          }}
+          onCancel={() => setLeaving(undefined)}
+        >
+          <p>{leaving.message}</p>
+        </ConfirmDialog>
+      )}
+
       <nav className="tabs">
         {TABS.map((t) => (
           <button
             key={t.id}
             className={tab === t.id && !sheet ? 'on' : ''}
             aria-current={tab === t.id && !sheet ? 'page' : undefined}
-            onClick={() => moveTab(t.id)}
+            onClick={() => leaveSheet(() => moveTab(t.id))}
           >
             <t.icon size={24} strokeWidth={tab === t.id && !sheet ? 2.2 : 1.8} aria-hidden />
             <span>{t.label}</span>

@@ -70,7 +70,7 @@ export class LocalAI implements ClosetAI {
   }
 
   async suggestPurchases(input: PurchaseInput) {
-    return suggestPurchasesLocal(input.closet, input.request, input.feedback);
+    return suggestPurchasesLocal(input.closet, input.request, input.feedback, input.profile);
   }
 }
 
@@ -89,6 +89,8 @@ function combine(
 
 /** 柄だと言い切るのに必要な点数（CLIPの点数は言い方の数で変わるので、無地との差で見る） */
 const PATTERN_MARGIN = 0.1;
+/** 靴は、底・ひも・中敷きの色がちがうだけで柄に見えやすいので、はっきり柄のときだけ */
+const SHOE_PATTERN_MARGIN = 0.5;
 
 /**
  * 種類（CLIP）と色（画素）と柄（CLIP＋画素）を1つの判定にまとめる（純粋な計算なのでテストできる）。
@@ -104,8 +106,10 @@ export function mergeAnalysis(classified: Classified, palette: Palette): Garment
   const solid = patterns.find((p) => p.pattern === 'solid')?.score ?? 0;
   const bestPattern = patterns.find((p) => p.pattern !== 'solid');
   let pattern: Pattern | undefined;
-  if (bestPattern && bestPattern.score - solid >= PATTERN_MARGIN) pattern = bestPattern.pattern;
-  else if (palette.multiColor) pattern = 'print';
+  const shoes = top.label.category === 'shoes';
+  if (bestPattern && bestPattern.score - solid >= (shoes ? SHOE_PATTERN_MARGIN : PATTERN_MARGIN))
+    pattern = bestPattern.pattern;
+  else if (palette.multiColor && !shoes) pattern = 'print';
   else pattern = 'solid';
 
   const [first, second] = palette.colors;

@@ -1,4 +1,5 @@
 // よくある服の種類と、その初期値。種類を1回タップするだけで季節・雰囲気・厚さまで入るようにする。
+import { sizeGroup } from './profile';
 import type { Category, Formality, GarmentInfo, Season, Warmth } from './types';
 
 export interface Preset {
@@ -141,14 +142,26 @@ export function presetFor(
   );
 }
 
-export function applyPreset<T extends Partial<GarmentInfo>>(g: T, p: Preset): T & Preset {
+/** 種類を選び直す。種類によって意味が変わるもの（袖・丈と、靴の「26」のような別の服のサイズ）は消す */
+export function changeKind<T extends Partial<GarmentInfo>>(
+  g: T,
+  category: Category,
+  subType: string,
+) {
+  const sameSize = !g.category || sizeGroup(g.category) === sizeGroup(category);
   return {
     ...g,
-    // 袖と丈は種類によって意味が変わるので、種類を選び直したら決め直す
     sleeve: undefined,
     length: undefined,
-    category: p.category,
-    subType: p.subType,
+    ...(sameSize ? {} : { size: undefined }),
+    category,
+    subType,
+  };
+}
+
+export function applyPreset<T extends Partial<GarmentInfo>>(g: T, p: Preset): T & Preset {
+  return {
+    ...changeKind(g, p.category, p.subType),
     seasons: p.seasons,
     formality: p.formality,
     warmth: p.warmth,

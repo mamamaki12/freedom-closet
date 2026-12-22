@@ -1,6 +1,6 @@
 // 登録済みの服を直す・消す。ここから「この服でコーデ」にも進める。
 import { ArrowLeft, CalendarCheck, Check, HelpCircle, Sparkles, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { errorMessage } from '../components/common';
 import { BtnText, ICON } from '../components/icons';
 import { CATEGORY_LABELS, toInfo, type Garment, type WearRecord } from '../domain/types';
@@ -12,6 +12,7 @@ export function EditGarment({
   wears,
   onSave,
   onDelete,
+  onUnsaved,
   onClose,
   onStyle,
 }: {
@@ -20,14 +21,26 @@ export function EditGarment({
   wears: WearRecord[];
   onSave: (g: Garment) => Promise<void>;
   onDelete: () => Promise<void>;
+  /** 保存していない直しがあるときの確認の文（なければ undefined） */
+  onUnsaved: (message?: string) => void;
   onClose: () => void;
   /** この服を使ったコーデを見る */
   onStyle: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => {
+  const [saved] = useState<Draft>(() => {
     const { id: _id, ...info } = toInfo(garment);
     return info;
   });
+  const [draft, setDraft] = useState<Draft>(saved);
+  const changed = (Object.keys({ ...saved, ...draft }) as (keyof Draft)[]).some(
+    (k) => JSON.stringify(saved[k]) !== JSON.stringify(draft[k]),
+  );
+  useEffect(() => {
+    onUnsaved(
+      changed ? '直した内容を、まだ保存していません。離れると、もとの内容に戻ります。' : undefined,
+    );
+    return () => onUnsaved(undefined);
+  }, [changed, onUnsaved]);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string>();

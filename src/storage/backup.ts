@@ -6,6 +6,7 @@ import { feedbackSchema, garmentInfoSchema, profileSchema } from '../ai/schemas'
 import type { BodyScan } from '../body/types';
 import type { Profile } from '../domain/profile';
 import type { Feedback, Garment, WearRecord } from '../domain/types';
+import { dayKey } from '../domain/wear';
 
 const FORMAT = 'freedom-closet-backup';
 const VERSION = 1;
@@ -228,6 +229,5 @@ export function mergeProfile(current: Profile, restored: Profile | undefined): P
 }
 
 export function backupFileName(now = new Date()): string {
-  const d = now.toISOString().slice(0, 10);
-  return `freedom-closet-${d}.json`;
+  return `freedom-closet-${dayKey(now)}.json`;
 }

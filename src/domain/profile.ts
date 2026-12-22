@@ -1,4 +1,5 @@
 // 本人の体型とサイズ。買い足しのサイズの目安や、コーデの着こなしのひとことに使う。
+import { isRoomy } from './look';
 import type { Category, GarmentInfo } from './types';
 
 export const FITS = ['mens', 'womens'] as const;
@@ -122,7 +123,7 @@ export function bodyTips(items: GarmentInfo[], profile: Profile): string[] {
     else if (outer && /コート/.test(outer.subType))
       tips.push('コートは膝より上の丈だと、重く見えにくいです。');
   } else if (band === 'tall') {
-    if (bottom && /ワイド|スカート/.test(bottom.subType))
+    if (bottom && isRoomy(bottom))
       tips.push(`背が高めなので、${bottom.subType}のゆったりしたシルエットがきれいに映えます。`);
     else if (outer && /コート/.test(outer.subType))
       tips.push('背が高めなので、長めの丈のコートも着こなしやすいです。');

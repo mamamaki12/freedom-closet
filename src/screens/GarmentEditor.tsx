@@ -6,7 +6,7 @@ import { ICON } from '../components/icons';
 import { guessFabric } from '../body/fabric';
 import { COLORS } from '../domain/colors';
 import { cutChoices, cutOf } from '../domain/look';
-import { PRESETS, applyPreset } from '../domain/presets';
+import { PRESETS, applyPreset, changeKind } from '../domain/presets';
 import { CLOTHING_SIZES, SHOE_SIZES } from '../domain/profile';
 import {
   CATEGORIES,
@@ -146,7 +146,7 @@ export function GarmentEditor({
             className={`chip${showCustom ? ' on' : ''}`}
             onClick={() => {
               setCustom(true);
-              set({ category, subType: '', sleeve: undefined, length: undefined });
+              onChange(changeKind(value, category, ''));
             }}
           >
             その他
@@ -158,9 +158,7 @@ export function GarmentEditor({
             className="text"
             value={value.subType}
             placeholder="服の名前（例：ポロシャツ）"
-            onChange={(e) =>
-              set({ category, subType: e.target.value, sleeve: undefined, length: undefined })
-            }
+            onChange={(e) => onChange(changeKind(value, category, e.target.value))}
             maxLength={40}
             autoFocus
           />

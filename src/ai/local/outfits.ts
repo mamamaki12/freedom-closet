@@ -1,6 +1,6 @@
 // 端末内AIのコーデ提案。種類・色・気温・目的・過去の評価から点数を付けて上位3案を選ぶ。
 import { colorHarmony, garmentLabel, paletteOf, patternBalance } from '../../domain/colors';
-import { cutOf } from '../../domain/look';
+import { cutOf, isRoomy } from '../../domain/look';
 import { bodyTips, type Profile } from '../../domain/profile';
 import type {
   Feedback,
@@ -46,11 +46,13 @@ interface Combo {
 /**
  * 手持ちの服から、着られる組み合わせを全部作る（トップス×ボトムス or ワンピース、＋アウター、＋靴）。
  * required を渡すと、その服を含む組み合わせだけを作る（買い足し候補の計算を速くするため）。
+ * wearOuter は、暑い日でもアウターを必ず入れる（本人がアウターを「使いたい服」に選んだとき）。
  */
 export function buildCombos(
   closet: GarmentInfo[],
   temperatureC?: number,
   required?: GarmentInfo,
+  wearOuter = false,
 ): Combo[] {
   const by = (c: GarmentInfo['category']) => closet.filter((g) => g.category === c);
   const tops = by('tops');
@@ -58,7 +60,7 @@ export function buildCombos(
   const onepieces = by('onepiece');
   const outers = by('outer');
   const shoes = by('shoes');
-  const { outer } = climateFor(temperatureC);
+  const outer = wearOuter ? 'required' : climateFor(temperatureC).outer;
 
   const req = required?.category;
   const only = (c: GarmentInfo['category'], list: GarmentInfo[]) =>
@@ -158,8 +160,11 @@ export function scoreCombo(
     if (main) score -= Math.abs(main.warmth - climate.warmth) * 0.75;
     const outer = items.find((g) => g.category === 'outer');
     if (outer && request.temperatureC !== undefined) {
+      const name = outer.subType || 'アウター';
       reasons.push(
-        `気温${request.temperatureC}℃なので、${outer.subType || 'アウター'}を重ねています。脱いでもまとまる組み合わせです。`,
+        climate.outer === 'none'
+          ? `気温${request.temperatureC}℃では、${name}は暑いかもしれません。冷房のきいた所や夜に羽織るのに向いています。`
+          : `気温${request.temperatureC}℃なので、${name}を重ねています。脱いでもまとまる組み合わせです。`,
       );
     }
   }
@@ -169,6 +174,13 @@ export function scoreCombo(
   for (const g of items) {
     if (g.formality === wanted[0]) score += 0.5;
     else if (!wanted.includes(g.formality)) score -= 1;
+  }
+  if (request.purpose === 'formal') {
+    const casual = items.filter((g) => g.formality === 'casual');
+    if (casual.length)
+      reasons.push(
+        `${casual.map((g) => g.subType || '服').join('と')}はカジュアルなので、改まった場では浮くかもしれません。`,
+      );
   }
 
   // 好みの記録
@@ -199,7 +211,7 @@ export function scoreCombo(
   )
     score += 0.5;
 
-  reasons.push(...stylingTips(items));
+  reasons.push(...stylingTips(items, request));
   return { items, score, reasons };
 }
 
@@ -219,15 +231,18 @@ export function recentWearPenalty(
   return Math.min(2.5, penalty);
 }
 
-/** 袖・裾などの着こなしのコツ（種類の名前から判断） */
-export function stylingTips(items: GarmentInfo[]): string[] {
+/** 袖・裾などの着こなしのコツ（種類の名前と、袖・丈から判断） */
+export function stylingTips(
+  items: GarmentInfo[],
+  { temperatureC, purpose }: Partial<OutfitRequest> = {},
+): string[] {
   const tips: string[] = [];
   const top = items.find((g) => g.category === 'tops');
   const bottom = items.find((g) => g.category === 'bottoms');
   const outer = items.find((g) => g.category === 'outer');
   const has = (g: GarmentInfo | undefined, re: RegExp) => !!g && re.test(g.subType);
 
-  if (top && has(bottom, /ワイド|スカート|フレア/)) {
+  if (top && bottom && isRoomy(bottom)) {
     tips.push(
       `ボトムスにボリュームがあるので、${top.subType || 'トップス'}の裾は前だけ入れるとバランスが取りやすいです。`,
     );
@@ -238,8 +253,10 @@ export function stylingTips(items: GarmentInfo[]): string[] {
   }
   // 「Tシャツ」は袖をまくる対象にしない
   const shirt = /(?<![TＴロ])シャツ|ブラウス/;
-  const longShirt = has(top, shirt) && cutOf(top!).sleeve === 'long';
-  if (longShirt && outer) {
+  // 寒い日と、改まった場では、袖をまくらない
+  const keepSleeves = (temperatureC !== undefined && temperatureC < 10) || purpose === 'formal';
+  const longShirt = has(top, shirt) && cutOf(top!).sleeve === 'long' && !keepSleeves;
+  if (longShirt && outer && cutOf(outer).sleeve !== 'none') {
     tips.push('アウターの袖を少しまくって、シャツの袖口をのぞかせると軽く見えます。');
   } else if (longShirt) {
     tips.push('シャツの袖を2回ほどまくると、こなれた印象になります。');
@@ -247,7 +264,16 @@ export function stylingTips(items: GarmentInfo[]): string[] {
   if (has(top, /ニット|セーター|スウェット|パーカー/) && bottom && bottom.formality !== 'casual') {
     tips.push('カジュアルなトップスにきれいめのボトムスを合わせて、ほどよく大人っぽくしています。');
   }
-  if (bottom && has(bottom, /デニム|ジーンズ/) && items.some((g) => g.category === 'shoes')) {
+  if (purpose === 'formal') return tips;
+  // すそが靴に届かない丈（ショートパンツ・スカート）と、すそを中に入れることもあるブーツには言わない
+  const shoes = items.find((g) => g.category === 'shoes');
+  if (
+    has(bottom, /デニム|ジーンズ/) &&
+    !has(bottom, /スカート/) &&
+    cutOf(bottom!).length === 'long' &&
+    shoes &&
+    !has(shoes, /ブーツ/)
+  ) {
     tips.push('デニムの裾は靴に少しかかる長さか、1回ロールアップすると足元がすっきりします。');
   }
   return tips;
@@ -294,6 +320,64 @@ export function pickDiverse(scored: ScoredCombo[], n: number): ScoredCombo[] {
   return picked;
 }
 
+/** 全部の組み合わせを調べる上限。これより多いときは、上下の相性がよいものに絞ってから、アウターと靴を合わせる */
+const MAX_COMBOS = 12_000;
+
+/**
+ * 服が多いとき（100着で数十万通り）に、画面が固まらないよう、調べる組み合わせを先に減らす。
+ * 上下（またはワンピース）の点数がよい順に残す。同じ服ばかり残らないよう、1着あたりの数には上限を付ける
+ */
+function shortlist(
+  closet: GarmentInfo[],
+  request: OutfitRequest,
+  fb: FeedbackIndex,
+  wearOuter: boolean,
+): Combo[] {
+  const of = (c: GarmentInfo['category']) => closet.filter((g) => g.category === c);
+  const [tops, bottoms, onepieces, outers, shoes] = (
+    ['tops', 'bottoms', 'onepiece', 'outer', 'shoes'] as const
+  ).map(of);
+  const bases = tops.length * bottoms.length + onepieces.length;
+  const perBase = (outers.length + 1) * Math.max(1, shoes.length);
+  if (bases * perBase <= MAX_COMBOS)
+    return buildCombos(closet, request.temperatureC, undefined, wearOuter);
+
+  const best = (list: GarmentInfo[][], n: number, perItem: number) => {
+    const count = new Map<string, number>();
+    const out: GarmentInfo[][] = [];
+    const ranked = list
+      .map((items) => ({ items, score: scoreCombo(items, request, fb).score }))
+      .sort((a, b) => b.score - a.score);
+    for (const { items } of ranked) {
+      if (out.length >= n) break;
+      if (items.some((g) => (count.get(g.id) ?? 0) >= perItem)) continue;
+      for (const g of items) count.set(g.id, (count.get(g.id) ?? 0) + 1);
+      out.push(items);
+    }
+    return out;
+  };
+  const kept = best(
+    [...tops.flatMap((t) => bottoms.map((b) => [t, b])), ...onepieces.map((o) => [o])],
+    60,
+    6,
+  );
+  return kept.flatMap((base) => {
+    // 上下ごとに、合うアウターと靴を選ぶ（上下は決まっているので、1着あたりの上限はなし）
+    const pick = (list: GarmentInfo[], n: number) =>
+      best(
+        list.map((g) => [...base, g]),
+        n,
+        Infinity,
+      ).flatMap((items) => items.slice(-1));
+    return buildCombos(
+      [...base, ...pick(outers, 6), ...pick(shoes, 6)],
+      request.temperatureC,
+      undefined,
+      wearOuter,
+    );
+  });
+}
+
 export function suggestOutfitsLocal(
   closet: GarmentInfo[],
   request: OutfitRequest,
@@ -302,17 +386,38 @@ export function suggestOutfitsLocal(
 ): Outfit[] {
   const fb = indexFeedback(feedback);
   const shown = new Set(request.exclude ?? []);
-  const combos = buildCombos(closet, request.temperatureC)
+  // 「使いたい服」と同じ種類の、ほかの服は使わない
+  const must = closet.filter((g) => request.mustInclude.includes(g.id));
+  const usable = closet.filter(
+    (g) => must.includes(g) || !must.some((m) => m.category === g.category),
+  );
+  const wearOuter = must.some((g) => g.category === 'outer');
+  let combos = shortlist(usable, request, fb, wearOuter)
     .filter((c) => request.mustInclude.every((id) => c.items.some((g) => g.id === id)))
     .filter((c) => {
       const key = outfitKey(c.items.map((g) => g.id));
       return !fb.dislikedOutfits.has(key) && !shown.has(key);
     });
+  // 改まった場には、カジュアルな服がいちばん少ない組み合わせだけを出す
+  if (request.purpose === 'formal') {
+    const casual = (c: Combo) => c.items.filter((g) => g.formality === 'casual').length;
+    const least = combos.reduce((m, c) => Math.min(m, casual(c)), Infinity);
+    combos = combos.filter((c) => casual(c) === least);
+  }
 
   const scored = combos.map((c) => scoreCombo(c.items, request, fb));
   return pickDiverse(scored, MAX_OUTFITS).map((s) => {
     const ids = s.items.map((g) => g.id);
-    const explanation = [...s.reasons, ...bodyTips(s.items, profile)];
+    // トップスの裾の助言は1つだけにする（「外に出す」と「前だけ入れる」が並ばないように、体型に合わせた方を残す）
+    const body = bodyTips(s.items, profile);
+    const hem = /裾は前だけ入れる|裾を前だけ入れて|は外に出して/;
+    const reasons = body.some((t) => hem.test(t))
+      ? s.reasons.filter((r) => !hem.test(r))
+      : s.reasons;
+    // 改まった場では、裾を出したり前だけ入れたりしない
+    const explanation = [...reasons, ...body].filter(
+      (t) => request.purpose !== 'formal' || !hem.test(t),
+    );
     return {
       key: outfitKey(ids),
       garmentIds: ids,
