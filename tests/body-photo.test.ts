@@ -192,6 +192,20 @@ describe('模様づくりの計画', () => {
     expect(dist(plan.sleeve!.mean, BLACK)).toBeLessThan(15);
   });
 
+  it('胸に大きなプリントがあって袖が無地なら、袖から見本を取る', () => {
+    const NAVY: RGB = [28, 38, 80];
+    const GREEN: RGB = [40, 190, 180];
+    // 胴はプリントで埋まり、地は肩のあたりと、プリントのすき間に細く見える
+    const img = shot(100, 100, (x, y) =>
+      !tee(x, y) ? WHITE : x >= 30 && x <= 69 && y > 22 && x % 9 < 5 ? GREEN : NAVY,
+    );
+    const plan = planSwatches(img, maskOf(100, 100, tee), 'upper');
+    expect(dist(plan.body!.mean, NAVY)).toBeLessThan(15);
+    // ボーダーは袖にも柄があるので、胴から取る
+    const border = shot(100, 100, (x, y) => (!tee(x, y) ? WHITE : y % 9 < 5 ? GREEN : NAVY));
+    expect(planSwatches(border, maskOf(100, 100, tee), 'upper').body!.cx).toBeGreaterThan(30);
+  });
+
   it('切り抜きがなくても、写真の真ん中あたりから見本を取る', () => {
     const img = shot(60, 60, () => [90, 120, 80]);
     const plan = planSwatches(img, undefined, 'lower');

@@ -1285,7 +1285,7 @@ export function planSwatches(img: Shot, mask: Uint8Array | undefined, kind: Phot
   const inTorso = (x: number) => x >= tx0 && x <= tx1;
   const inSleeve = (x: number) => x < tx0 - 1 || x > tx1 + 1;
   const background = mask ? backgroundColor(mask, img) : undefined;
-  const body = pickSquare(
+  let body = pickSquare(
     all,
     img,
     box,
@@ -1319,6 +1319,34 @@ export function planSwatches(img: Shot, mask: Uint8Array | undefined, kind: Phot
         },
       )
     : undefined;
+  // 胸に大きなプリントのある服：袖は胴の地と同じ色の無地なのに、胴の見本にプリントの切れはしが入ることがある
+  // （袖や背中にくり返すと、ちぎれた柄が並ぶ）。そのときは、袖から見本を取る
+  if (torsoPal && !distinct && body) {
+    const plain = pickSquare(
+      all,
+      img,
+      box,
+      [0.16, 0.12, 0.09].map((f) => f * short),
+      { allow: inSleeve, background },
+    );
+    if (plain) {
+      /** 調べる点のうち、袖の色とはっきり違うものの割合 */
+      const odd = (b: Box, use: (x: number) => boolean) => {
+        let [n, far] = [0, 0];
+        for (let y = b[2]; y <= b[3]; y++)
+          for (let x = b[0]; x <= b[1]; x++) {
+            const i = Math.round(y) * w + Math.round(x);
+            if (!all[i] || !use(x)) continue;
+            n++;
+            if (Math.hypot(...plain.mean.map((m, c) => m - img.data[i * 4 + c])) > 60) far++;
+          }
+        return n ? far / n : 1;
+      };
+      const r = body.side / 2;
+      const inBody = odd([body.cx - r, body.cx + r, body.cy - r, body.cy + r], () => true);
+      if (inBody > 0.08 && odd(box, inSleeve) < Math.min(0.12, inBody * 0.4)) body = plain;
+    }
+  }
   return { box, bodyU, refPx, body, sleeve };
 }
 
