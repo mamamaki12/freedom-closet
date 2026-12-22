@@ -324,12 +324,15 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   if (!rim) return undefined;
   const M = rim.p.length;
   // 立ちえりは、ふちの小さな段（首の横の、面が切り口とほぼ平行なところ）を拾わず、なめらかに立てる
-  if (kind === 'stand')
+  // 折り返すえり・フードも同じ（V 字の先は、とがったまま残す）
+  if (kind === 'stand' || kind === 'lapel' || kind === 'hood')
     for (let pass = 0; pass < 30; pass++) {
       const p0 = rim.p;
-      rim.p = p0.map((v, j) =>
-        add(add(v, sub(p0[(j + 1) % M], v), 0.25), sub(p0[(j + M - 1) % M], v), 0.25),
-      );
+      rim.p = p0.map((v, j) => {
+        const tip = Math.min(rim.s[j], rim.total - rim.s[j]);
+        const w = kind === 'lapel' ? 0.25 * smooth((tip - 0.015) / 0.03) : 0.25;
+        return add(add(v, sub(p0[(j + 1) % M], v), w), sub(p0[(j + M - 1) % M], v), w);
+      });
     }
   let minY = Infinity;
   for (const p of rim.p) minY = Math.min(minY, p[1]);
