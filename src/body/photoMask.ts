@@ -1344,7 +1344,9 @@ export function planSwatches(img: Shot, mask: Uint8Array | undefined, kind: Phot
       };
       const r = body.side / 2;
       const inBody = odd([body.cx - r, body.cx + r, body.cy - r, body.cy + r], () => true);
-      if (inBody > 0.08 && odd(box, inSleeve) < Math.min(0.12, inBody * 0.4)) body = plain;
+      // 袖口だけ色の違う服もあるので、袖は上のほうだけを見る
+      const inArm = odd([x0, x1, y0, y0 + Math.round(bh * 0.5)], inSleeve);
+      if (inBody > 0.08 && inArm < Math.min(0.12, inBody * 0.4)) body = plain;
     }
   }
   return { box, bodyU, refPx, body, sleeve };
