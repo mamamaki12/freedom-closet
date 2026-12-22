@@ -7,7 +7,7 @@ import type { Profile } from '../domain/profile';
 import { isPatterned, type Garment } from '../domain/types';
 import { buildBody, buildGarment, Layers, prepareFigure, THREE, type Paint } from './model3d';
 import { garmentMatte } from './cutout';
-import { alignGrid } from './align';
+import { alignGrid, gridAt } from './align';
 import type { SwatchMatch } from './garments';
 import { loadShoe } from './shoe';
 import { Sway } from './sway';
@@ -17,6 +17,7 @@ import { patternTilt, plainCloth, seamlessTile, softenWrinkles } from './tile';
 import { dropFaintMarks, flattenShading, pullToBase, SWATCH_PASSES } from './unwrinkle';
 import {
   boxBlur,
+  clothFill,
   columnSpans,
   dropBackground,
   dropHemGaps,
@@ -126,6 +127,8 @@ export async function garmentTextures(
   wctx.imageSmoothingQuality = 'high';
   /** 列ごとの、服が写っている上端と下端（1枚貼る用に、この間を枠の高さいっぱいに伸ばした） */
   let spans: [Float32Array, Float32Array] | undefined;
+  /** 柄のある服の、写真に服が写っていないところ（1枚貼る用の画素ごと） */
+  let empty: Uint8Array | undefined;
   if (ok) {
     // 切り抜きのふちには背景が 1 画素ほどまざるので、少し内側で切る
     const edge = erode(mask!, w, h, 1);
@@ -178,6 +181,7 @@ export async function garmentTextures(
         zip: opts.outer ? (plan.bodyU[0] + plan.bodyU[1]) / 2 : undefined,
       });
     }
+    if (!opts.solid) empty = onCloth.map((v) => 1 - v);
     pushPullFill(data.data, whole.width, whole.height);
     wctx.putImageData(data, 0, 0);
   } else {
@@ -269,6 +273,8 @@ export async function garmentTextures(
   bmp.close();
   // 3Dでえりを作る服は、写真のえりのところ（首のまわり）を生地の模様でうめる。
   // 写真のえりが胸に写ったまま、3Dのえりと二重に見えないように
+  /** えりの下の胸が、生地の見本と同じ布か */
+  let plainNeck = false;
   const base = opts.neck ? COLLAR_DEPTH[opts.neck] : undefined;
   // 無地のえり付きは、前立てとボタンも3Dで描くので、写真に写った前立ての開きも深めにうめる
   const depth = base && opts.solid && opts.neck === 'collar' ? { ...base, center: 0.36 } : base;
@@ -325,6 +331,7 @@ export async function garmentTextures(
         ...[0, 1, 2].map((c) => below[c] / Math.max(1, below[3]) - mean[c] / Math.max(1, mean[3])),
       );
       if (off > 150) seed.fill(0);
+      else plainNeck = true;
       const tags = boxBlur(Float32Array.from(hangingTags(wd, pd, seed, region)), W, H, 2);
       for (let i = 0; i < W * H; i++) {
         const a = Math.max(seed[i], tags[i]);
@@ -377,6 +384,33 @@ export async function garmentTextures(
         plan.bodyU,
       ),
     };
+    if (empty) {
+      const { grid } = swatchMatch;
+      const img = wctx.getImageData(0, 0, whole.width, whole.height);
+      // 柄のシャツは、写真に写ったえり先が3Dのえりの下にのぞくので、そこも柄をそろえてうめる
+      let cover: Float32Array | undefined;
+      if (opts.neck === 'collar' && plainNeck) {
+        const [W, H] = [whole.width, whole.height];
+        const cx = ((plan.bodyU[0] + plan.bodyU[1]) / 2) * W;
+        const reach = ((plan.bodyU[1] - plan.bodyU[0]) / 2) * W * 0.62;
+        cover = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) {
+          const u = Math.abs((i % W) - cx) / reach;
+          const d = 0.34 * Math.sqrt(Math.max(0, 1 - u * u)) - Math.floor(i / W) / H;
+          cover[i] = Math.min(1, Math.max(0, d / 0.03));
+        }
+      }
+      clothFill(
+        img.data,
+        whole.width,
+        whole.height,
+        empty,
+        swatch.tile,
+        (u, v) => gridAt(grid!, u, v),
+        cover,
+      );
+      wctx.putImageData(img, 0, 0);
+    }
   }
   // 地の色：生地の見本の平均（背景は除く）
   const hex = (c: number[]) =>

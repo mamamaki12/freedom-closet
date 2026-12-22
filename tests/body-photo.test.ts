@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bodyRange,
   cleanMask,
+  clothFill,
   dilate,
   dropBackground,
   dropHemGaps,
@@ -268,5 +269,33 @@ describe('すその暗いところ', () => {
   it('すそのリブのような横に長いものと、胸の暗いところは残す', () => {
     expect(run((_x, y) => y >= 94)[50 + 97 * W]).toBe(1);
     expect(run((x, y) => x >= 50 && x <= 53 && y >= 30 && y <= 50)[51 + 40 * W]).toBe(1);
+  });
+});
+
+describe('clothFill', () => {
+  // 左半分に服（赤と青のしま）、右半分は写っていない（まわりの色でぼかしてうめたあと）
+  const W = 64;
+  const tile = { width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4) };
+  for (let i = 0; i < 64; i++)
+    tile.data.set(i % 8 < 4 ? [200, 60, 60, 255] : [60, 60, 200, 255], i * 4);
+  const make = (fill: number[]) => {
+    const px = new Uint8ClampedArray(W * W * 4);
+    const empty = new Uint8Array(W * W);
+    for (let i = 0; i < W * W; i++) {
+      const x = i % W;
+      empty[i] = x >= 32 ? 1 : 0;
+      px.set(x < 32 ? tile.data.subarray((x % 8) * 4, (x % 8) * 4 + 4) : [...fill, 255], i * 4);
+    }
+    clothFill(px, W, W, empty, tile, (u, v) => [(u * W) / 8, (v * W) / 8]);
+    return (x: number) => [...px.subarray((20 * W + x) * 4, (20 * W + x) * 4 + 3)];
+  };
+  it('写っていないところに、生地の柄が続く', () => {
+    const at = make([130, 60, 130]);
+    expect(at(49)).toEqual([200, 60, 60]);
+    expect(at(53)).toEqual([60, 60, 200]);
+    expect(at(1)).toEqual([200, 60, 60]);
+  });
+  it('まわりの色が生地と大きく違うところ（別の布）は、うめない', () => {
+    expect(make([250, 250, 250])(49)).toEqual([250, 250, 250]);
   });
 });

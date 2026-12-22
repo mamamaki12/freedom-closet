@@ -1480,3 +1480,36 @@ export function hangingTags(
     }
   return out;
 }
+
+/**
+ * 柄のある服で、写真に服が写っていないところ（肩の外・すその広がりなど。empty が 1）を、まわりの色でぼかして
+ * うめたままにせず、生地の見本 tile の柄にする（px を書き換える）。uvAt は px の座標（0〜1。上が v = 1）の見本の座標。
+ * まわりの色が見本と大きく違うところ（切り替えの別の布）は、ぼかした色のままにする。
+ * cover は、服が写っていても柄でおおうところ（写真に写ったえり）の割合
+ */
+export function clothFill(
+  px: Uint8ClampedArray,
+  w: number,
+  h: number,
+  empty: Uint8Array,
+  tile: { width: number; height: number; data: Uint8ClampedArray },
+  uvAt: (u: number, v: number) => [number, number],
+  cover?: Float32Array,
+): void {
+  const n = tile.width * tile.height;
+  const mean = [0, 0, 0];
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) mean[c] += tile.data[i * 4 + c] / n;
+  const deep = boxBlur(Float32Array.from(empty), w, h, 3);
+  const wrap = (v: number, m: number) => Math.min(m - 1, Math.floor((v - Math.floor(v)) * m));
+  for (let i = 0; i < w * h; i++) {
+    let a = cover?.[i] ?? 0;
+    if (empty[i]) {
+      const off = Math.hypot(...mean.map((m, c) => px[i * 4 + c] - m));
+      a = Math.max(a, deep[i] * Math.min(1, Math.max(0, (110 - off) / 40)));
+    }
+    if (a <= 0) continue;
+    const [u, v] = uvAt(((i % w) + 0.5) / w, 1 - (Math.floor(i / w) + 0.5) / h);
+    const j = (wrap(1 - v, tile.height) * tile.width + wrap(u, tile.width)) * 4;
+    for (let c = 0; c < 3; c++) px[i * 4 + c] += (tile.data[j + c] - px[i * 4 + c]) * a;
+  }
+}
