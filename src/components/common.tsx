@@ -82,7 +82,10 @@ export function GarmentThumb({
         {garment.subColor && garment.subColor !== garment.color && (
           <ColorDot color={garment.subColor} />
         )}
-        <NameText parts={garmentNameParts(garment)} />
+        <NameText
+          parts={garmentNameParts(garment)}
+          tight={!!garment.subColor && garment.subColor !== garment.color}
+        />
       </span>
       {caption && <span className="thumb-caption">{caption}</span>}
     </Tag>
@@ -91,10 +94,10 @@ export function GarmentThumb({
 
 /**
  * 服の名前。「デニムジャケット」「ボーダーTシャツ」のように分けられる名前は、言葉の切れ目（デニム／ジャケット）で2行まで折り返す。
- * 1つの切れ目の中が6文字以上（カーディガン など）のときは、少し小さい文字にして切れにくくする。入らなければ「…」
+ * 1つの切れ目の中が6文字以上（カーディガン など）のときは、少し小さい文字にして切れにくくする。色の丸が2つ並ぶとき（tight）は、5文字（スニーカー など）から小さくする。それでも入らなければ途中で折り返す
  */
-export function NameText({ parts }: { parts: string[] }) {
-  const cls = `thumb-name${parts.length > 1 ? ' split' : ''}${isLongName(parts) ? ' long' : ''}`;
+export function NameText({ parts, tight }: { parts: string[]; tight?: boolean }) {
+  const cls = `thumb-name${parts.length > 1 ? ' split' : ''}${isLongName(parts, tight) ? ' long' : ''}`;
   return (
     <span className={cls}>
       {parts.map((p, i) => (

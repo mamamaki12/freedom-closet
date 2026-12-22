@@ -146,7 +146,8 @@ export function GarmentEditor({
             className={`chip${showCustom ? ' on' : ''}`}
             onClick={() => {
               setCustom(true);
-              onChange(changeKind(value, category, ''));
+              // もう一度押しても、書いた名前は消さない
+              onChange(changeKind(value, category, showCustom ? value.subType : ''));
             }}
           >
             その他

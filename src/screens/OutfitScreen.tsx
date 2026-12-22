@@ -17,6 +17,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ClosetAI } from '../ai';
 import { ColorDot, errorMessage, GarmentThumb } from '../components/common';
 import { colorLabel } from '../domain/colors';
+import { toggleMust } from '../domain/must';
 import type { BodyScan } from '../body/types';
 import type { Profile } from '../domain/profile';
 import { BtnText, FEEL_ICONS, ICON, Icon, PURPOSE_ICONS } from '../components/icons';
@@ -153,11 +154,7 @@ export function OutfitScreen({
     saveConditions({ feel, purpose: p });
   }
   const toggle = (id: string) =>
-    change(() =>
-      setMustInclude((cur) =>
-        cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(-3),
-      ),
-    );
+    change(() => setMustInclude((cur) => toggleMust(cur, id, garments)));
 
   // たたんだ行に出す今の条件（例：肌寒い・普段・おまかせ）。狭い画面では「・」の所で2段に折り返す
   const condParts = [
@@ -267,7 +264,9 @@ export function OutfitScreen({
         </div>
         {picking && (
           <>
-            <p className="hint">3着まで選べます。もう一度タップで外します。</p>
+            <p className="hint">
+              3着まで選べます。もう一度タップで外します。同じ種類の服は、あとから選んだほうに入れかわります。
+            </p>
             <div className="grid small">
               {garments.map((g) => (
                 <GarmentThumb

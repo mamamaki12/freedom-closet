@@ -1674,6 +1674,89 @@ function tuckLap(g: THREE.BufferGeometry, y: number, cz: number) {
   }
 }
 
+/**
+ * スカートのメッシュを、体型に合わせたあとの丸い筒にそろえる。脚のあいだの頂点は、左右の脚の変形が混ざって
+ * 前後が入れかわったり重なったりする（写真の体型で、前が縦に割れて見える）ので、変形の前のならび（向き）のまま、
+ * 高さごとの輪郭（凸包）の上に置き直す
+ */
+function roundSkirt(fit: Fitted): Float32Array {
+  const { skirt, skirtAngle, marks: m } = fit;
+  const p = skirt.slice();
+  const STEP = 0.005;
+  const HALF = 0.012;
+  const slices = new Map<number, [number, number][]>();
+  for (let i = 0; i < p.length; i += 3) {
+    const at: [number, number] = [p[i], p[i + 2] - m.torsoCz(p[i + 1])];
+    const [lo, hi] = [Math.ceil((p[i + 1] - HALF) / STEP), Math.floor((p[i + 1] + HALF) / STEP)];
+    for (let k = lo; k <= hi; k++) {
+      const list = slices.get(k);
+      if (list) list.push(at);
+      else slices.set(k, [at]);
+    }
+  }
+  const hulls = new Map([...slices].map(([k, pts]) => [k, convexHull(pts)]));
+  for (let i = 0; i < p.length; i += 3) {
+    const hull = hulls.get(Math.round(p[i + 1] / STEP));
+    const [ux, uz] = [Math.sin(skirtAngle[i / 3]), Math.cos(skirtAngle[i / 3])];
+    const r = hull ? rayToHull(hull, ux, uz) : 0;
+    if (r <= 0) continue;
+    p[i] = ux * r;
+    p[i + 2] = m.torsoCz(p[i + 1]) + uz * r;
+  }
+  return p;
+}
+
+/**
+ * スカートを、腰からすそへまっすぐ広げる。写真の体型では、メッシュがふくらはぎの太さを拾って、ひざの下で
+ * ふくらむので、腰の輪とすその輪をまっすぐつなぐ。spread は、下がる長さあたり片側で広がってよい上限。
+ * 脚（skin）がそれより外に出る向きは、脚が収まるところまで、上から下までまとめて広げる（脚の形を拾わない）
+ */
+function fallFromHip(p: Float32Array, m: Marks, hemY: number, spread: number, skin: Layers) {
+  const near = (y: number) => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i < p.length; i += 3)
+      if (Math.abs(p[i + 1] - y) < 0.02)
+        pts.push([p[i], p[i + 2] - m.torsoCz(p[i + 1]) + m.torsoCz(y)]);
+    return hemRing(pts, y, m);
+  };
+  const from = m.hipY;
+  const hip = near(from);
+  const hem = near(hemY + 0.015);
+  if (!hip || !hem) return;
+  const N = 72;
+  let slopes = Float32Array.from({ length: N }, (_, b) => {
+    const a = ((b + 0.5) / N) * Math.PI * 2;
+    const [ux, uz] = [Math.sin(a), Math.cos(a)];
+    const top = hip(ux, uz);
+    let slope = clamp((hem(ux, uz) - top) / (from - hemY), 0, spread);
+    for (let y = from - 0.08; y > hemY; y -= 0.01) {
+      const leg = skin.outer(ux * 0.1, y, m.torsoCz(y) + uz * 0.1);
+      if (leg) slope = Math.max(slope, (leg + 0.007 - top) / (from - y));
+    }
+    return slope;
+  });
+  // となりの向きとならす（広いほうに寄せてから）
+  const beside = (b: number) => [slopes[(b + N - 1) % N], slopes[b], slopes[(b + 1) % N]];
+  for (let pass = 0; pass < 3; pass++) slopes = slopes.map((_, b) => Math.max(...beside(b)));
+  for (let pass = 0; pass < 6; pass++)
+    slopes = slopes.map((_, b) => beside(b).reduce((u, v) => u + v) / 3);
+  for (let i = 0; i < p.length; i += 3) {
+    const y = p[i + 1];
+    const down = from - y;
+    const cz = m.torsoCz(y);
+    const [x, dz] = [p[i], p[i + 2] - cz];
+    const own = Math.hypot(x, dz);
+    if (down <= 0 || own < 1e-6) continue;
+    const top = hip(x, dz);
+    const f = (Math.atan2(x, dz) / (Math.PI * 2)) * N - 0.5 + N;
+    const b = Math.floor(f);
+    const slope = lerp(slopes[b % N], slopes[(b + 1) % N], f - b);
+    const k = lerp(own, top + slope * down, smooth(down / 0.03)) / own;
+    p[i] = x * k;
+    p[i + 2] = cz + dz * k;
+  }
+}
+
 /** スカート（またはコート・ワンピースの下半分）をスカートのメッシュから切り出す */
 function skirtPiece(
   ctx: Ctx,
@@ -1692,7 +1775,7 @@ function skirtPiece(
 ): Piece | undefined {
   const { human, fit, m } = ctx;
   const mesh = human.skirt;
-  const pos = fit.skirt;
+  const pos = roundSkirt(fit);
   const { join } = opts;
   const spec: CutSpec = {
     keep: (i, at) => {
@@ -1700,13 +1783,13 @@ function skirtPiece(
       return Math.min(y - opts.hemY, join ? join.y + LAP - y : Infinity);
     },
     // つなぎ目では上半分の布と同じ太さにし、下へ行くにつれてスカートの形に（腰に段を作らない）
-    drape:
-      join &&
-      ((p) => {
-        // 体（と下着）が、まっすぐ落とした布から出ないように
-        const skin = new Layers(m.torsoCz);
-        const { index, parts } = human.tights;
-        skin.add(fit.tights, index, (i) => parts[i * 4 + 1] < 0.5);
+    drape: (p) => {
+      // 体（と下着）が、まっすぐ落とした布から出ないように
+      const skin = new Layers(m.torsoCz);
+      const { index, parts } = human.tights;
+      skin.add(fit.tights, index, (i) => parts[i * 4 + 1] < 0.5);
+      fallFromHip(p, m, opts.hemY, 0.09 + opts.flare, skin);
+      if (join) {
         // スカートの形の、つなぎ目の高さでの太さ
         const shape = new Layers(m.torsoCz);
         shape.add(p, mesh.index, () => true);
@@ -1727,8 +1810,12 @@ function skirtPiece(
           p[i] = (x / own) * r;
           p[i + 2] = lerp(m.torsoCz(join.y), cz, k) + (dz / own) * r;
         }
-        skin.push(p, Array(p.length / 3).keys(), { from: join.y, gap: 0.007 });
-      }),
+      }
+      skin.push(p, Array(p.length / 3).keys(), {
+        from: join ? join.y : m.hipY,
+        gap: join ? 0.007 : 0.003,
+      });
+    },
     // 下に向かって少し広がる
     ease: (i) => opts.ease + Math.max(0, m.hipY - pos[i * 3 + 1]) * opts.flare,
     // 後ろ半分は生地の見本

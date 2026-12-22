@@ -107,12 +107,6 @@ export function ClosetScreen({
   // 登録した順に並べる（消した服は除く）
   const byId = new Map(garments.map((g) => [g.id, g]));
   const added = justAdded.flatMap((id) => byId.get(id) ?? []);
-  // 選んでいた絞り込みの服がなくなったら（確認し終えたなど）、全部に戻す
-  const active: Filter =
-    (filter === 'review' && review.length === 0) || (filter === 'idle' && idle.length === 0)
-      ? 'all'
-      : filter;
-
   const filters: { id: Filter; label: string; count: number }[] = [
     { id: 'all', label: 'すべて', count: garments.length },
     ...(review.length
@@ -127,6 +121,8 @@ export function ClosetScreen({
       count: garments.filter((g) => g.category === c).length,
     })).filter((f) => f.count > 0),
   ];
+  // 選んでいた絞り込みの服がなくなったら（確認し終えた・最後の1着を消したなど）、全部に戻す
+  const active: Filter = filters.some((f) => f.id === filter) ? filter : 'all';
 
   const notices = closetNotices({
     backupReminder,

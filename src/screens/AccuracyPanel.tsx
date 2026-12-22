@@ -3,6 +3,8 @@ import { Download, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../components/common';
 import { BtnText, ICON } from '../components/icons';
+import { useArmed } from '../components/useArmed';
+import { dayKey } from '../domain/wear';
 import {
   clearRecords,
   listRecords,
@@ -17,7 +19,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 export function AccuracyPanel() {
   const [records, setRecords] = useState<AnalysisRecord[]>();
   const [error, setError] = useState<string>();
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmClear, setConfirmClear] = useArmed();
 
   useEffect(() => {
     listRecords()
@@ -31,7 +33,7 @@ export function AccuracyPanel() {
     const url = URL.createObjectURL(new Blob(['﻿', toCsv(records)], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `freedom-closet-判定記録-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `freedom-closet-判定記録-${dayKey(new Date())}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }

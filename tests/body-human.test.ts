@@ -468,9 +468,50 @@ describe('服の切り出し', () => {
     // リブやふちの折り返しは低く、シャツのえり・立ちえり・フードは首に沿って立つ
     expect(height.crew).toBeLessThan(0.006);
     expect(height.plain).toBeLessThan(0.004);
-    expect(height.collar).toBeGreaterThan(0.01);
+    // シャツのえりは、首の横（肩の上のいちばん高いところ）では低くする。同じ高さだけ立てると、角のようにとがる
+    expect(height.collar).toBeGreaterThan(0.006);
+    expect(height.collar).toBeLessThan(0.012);
     expect(height.stand).toBeGreaterThan(0.01);
     expect(height.hood).toBeGreaterThan(0.015);
+  }, 60000);
+
+  it('写真の体型でも、長いスカートとワンピースは、ひざの下でふくらまず、前が割れない', async () => {
+    const h = await load();
+    const profile = { heightCm: 158, weightKg: 50, fit: 'womens' as const };
+    for (const warp of [true, false]) {
+      const fit = fitHuman(h, defaultScan(profile), profile, { warp });
+      const m = fit.marks;
+      const shapes: LookShape[] = [
+        { kind: 'skirt', length: 'long' },
+        { kind: 'dress', sleeve: 'long', length: 'long' },
+      ];
+      for (const shape of shapes) {
+        const name = `${shape.kind} ${warp}`;
+        const pos = garmentPieces(h, fit, shape).at(-1)!.geometry.getAttribute('position').array;
+        /** 高さ y の、横の太さ（半分）と、前のまん中・その左右 3cm ほどのところの z */
+        const at = (y: number) => {
+          let half = 0;
+          let mid = -Infinity;
+          let beside = -Infinity;
+          for (let i = 0; i < pos.length; i += 3) {
+            if (Math.abs(pos[i + 1] - y) > 0.012) continue;
+            const x = Math.abs(pos[i]);
+            half = Math.max(half, x);
+            if (x < 0.012) mid = Math.max(mid, pos[i + 2]);
+            else if (x > 0.02 && x < 0.04) beside = Math.max(beside, pos[i + 2]);
+          }
+          return { half, dent: beside - mid };
+        };
+        const top = m.crotchY - 0.06;
+        const hem = m.crotchY - 0.34;
+        for (let k = 0; k <= 8; k++) {
+          const y = top + ((hem - top) * k) / 8;
+          const line = at(top).half + ((at(hem).half - at(top).half) * k) / 8;
+          expect(at(y).half - line, `${name} ${k}`).toBeLessThan(0.006);
+          expect(at(y).dent, `${name} ${k}`).toBeLessThan(0.006);
+        }
+      }
+    }
   }, 60000);
 
   /** 向き（36 区切り）ごとの、軸からのいちばん外の距離。y0〜y1 の高さの点だけ */

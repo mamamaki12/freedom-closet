@@ -466,9 +466,12 @@ function ChooseType({
 export function PhotoPickers({
   onPick,
   compact,
+  single,
 }: {
   onPick: (files: File[]) => void;
   compact?: boolean;
+  /** 1枚だけ選ぶとき（体の写真） */
+  single?: boolean;
 }) {
   const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
     // FileList は input の value を消すと空になるので、先に配列に写してから消す
@@ -487,8 +490,8 @@ export function PhotoPickers({
       <label className="picker album" title={compact ? 'アルバムから追加' : 'アルバムから選ぶ'}>
         <Images className="picker-icon" size={20} strokeWidth={1.8} aria-hidden />
         <BtnText text={compact ? 'アルバムから追加' : 'アルバムから選ぶ'} short="アルバム" />
-        {!compact && <small>まとめて選べます</small>}
-        <input type="file" accept="image/*" multiple hidden onChange={pick} />
+        {!compact && !single && <small>まとめて選べます</small>}
+        <input type="file" accept="image/*" multiple={!single} hidden onChange={pick} />
       </label>
     </div>
   );

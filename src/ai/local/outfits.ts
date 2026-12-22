@@ -183,6 +183,13 @@ export function scoreCombo(
       );
   }
 
+  // 外で動く日に、脱げやすい・歩きにくい靴はすすめない
+  if (
+    request.purpose === 'outdoor' &&
+    items.some((g) => g.category === 'shoes' && /サンダル|ヒール|パンプス|ミュール/.test(g.subType))
+  )
+    score -= 2;
+
   // 好みの記録
   const key = outfitKey(items.map((g) => g.id));
   if (fb.likedOutfits.has(key)) {
@@ -406,10 +413,13 @@ export function suggestOutfitsLocal(
   }
 
   const scored = combos.map((c) => scoreCombo(c.items, request, fb));
+  // 体型からのひとことは、どの案にも当てはまることが多いので、同じ文は1回だけ出す
+  const said = new Set<string>();
   return pickDiverse(scored, MAX_OUTFITS).map((s) => {
     const ids = s.items.map((g) => g.id);
     // トップスの裾の助言は1つだけにする（「外に出す」と「前だけ入れる」が並ばないように、体型に合わせた方を残す）
-    const body = bodyTips(s.items, profile);
+    const body = bodyTips(s.items, profile).filter((t) => !said.has(t));
+    for (const t of body) said.add(t);
     const hem = /裾は前だけ入れる|裾を前だけ入れて|は外に出して/;
     const reasons = body.some((t) => hem.test(t))
       ? s.reasons.filter((r) => !hem.test(r))

@@ -39,5 +39,7 @@ describe('garmentNameParts', () => {
     expect(isLongName(['カーディガン'])).toBe(true);
     expect(isLongName(['ボーダー', 'カーディガン'])).toBe(true);
     expect(isLongName(['デニム', 'ジャケット'])).toBe(false);
+    // 色の丸が2つ並んで幅がせまいときは、5文字から
+    expect(isLongName(['柄', 'スニーカー'], true)).toBe(true);
   });
 });

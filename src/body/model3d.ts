@@ -109,6 +109,8 @@ export function fabric(
   paint: Paint,
   kind: UvMode | 'sleeve',
   sway?: SwayUniform,
+  /** 前のまん中に、合わせの線を描く（上着） */
+  front = false,
 ): THREE.MeshPhysicalMaterial {
   const base =
     kind === 'whole'
@@ -151,6 +153,7 @@ export function fabric(
     swatch: kind === 'whole' && map && paint.swatch ? tiled(paint.swatch) : undefined,
     cloth: c,
     sway,
+    front,
   });
   return mat;
 }
@@ -163,12 +166,14 @@ export function fabric(
  * - cloth：素材の表面の凹凸（編み目・織り目。weave.ts）を服の上の位置から前・横・上の3方向に当てて光り方を変え、
  *   糸の色のむら・デニムの白い横糸・しわの谷の陰（頂点の crease）・山の色落ち（ridge）を色に入れる。
  *   頂点の rib が 1 のところ（すそ・袖口・えりのリブ）はゴム編みの模様にする
+ * - front：上着の前のまん中に、合わせの線（重なった布のふちと、その陰）を描く。写真のファスナーは、しわやゆがみを
+ *   ならすときに消えるので、これがないと頭からかぶる服に見える
  */
 function clothShader(
   mat: THREE.MeshPhysicalMaterial,
-  opts: { swatch?: THREE.Texture; cloth?: FabricSpec; sway?: SwayUniform },
+  opts: { swatch?: THREE.Texture; cloth?: FabricSpec; sway?: SwayUniform; front?: boolean },
 ) {
-  const { swatch, cloth, sway } = opts;
+  const { swatch, cloth, sway, front } = opts;
   if (!swatch && !cloth && !sway) return;
   mat.onBeforeCompile = (shader) => {
     if (sway) swayVertex(shader, sway);
@@ -230,6 +235,18 @@ diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3( 0.40, 
 diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.3 + vec3( 0.06 ), clothWear * vFold.y );
 diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
 `;
+      if (front)
+        mapChunk += `
+{
+\tfloat px = fwidth( vClothPos.x );
+\tfloat edge = 1.0 - smoothstep( 0.0008, 0.0008 + max( px, 0.0004 ), abs( vClothPos.x ) );
+\tfloat shade = vClothPos.x > 0.0 ? exp( - vClothPos.x / 0.003 ) * 0.25 : 0.0;
+\tfloat on = smoothstep( 0.015, 0.03, vClothPos.z );
+\tfloat dark = 1.0 - smoothstep( 0.01, 0.06, dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) );
+\t// 黒い服では陰が見えないので、ふちを少し明るくする
+\tdiffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - on * max( edge * 0.6, shade ) ), diffuseColor.rgb + vec3( 0.045 ) * on * edge, dark );
+}
+`;
       normalChunk += `
 {
 \tfloat clothH = clothS.r * clothK.x;
@@ -254,7 +271,8 @@ diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
       );
     shader.fragmentShader = frag;
   };
-  mat.customProgramCacheKey = () => `cloth-${swatch ? 1 : 0}-${cloth ? 1 : 0}-${sway ? 1 : 0}`;
+  mat.customProgramCacheKey = () =>
+    `cloth-${swatch ? 1 : 0}-${cloth ? 1 : 0}-${sway ? 1 : 0}-${front ? 1 : 0}`;
 }
 
 /**
@@ -1358,6 +1376,7 @@ export function buildGarment(
   const g = new THREE.Group();
   // 回したときに揺れる（素材ごとのばね。sway.ts）
   const u = sway && paint.cloth ? sway.add(paint.cloth) : undefined;
+  const front = shape.kind === 'outer';
   for (const piece of garmentPieces(
     fig.human,
     fig.fit,
@@ -1384,8 +1403,8 @@ export function buildGarment(
       geo.setAttribute('swing', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     // 材質は 0: 前（写真1枚）、1: 背中・パンツなど（生地の見本）、2: 袖（袖の見本）
     const mesh = new THREE.Mesh(piece.geometry, [
-      fabric(paint, piece.body, u),
-      fabric(paint, 'swatch', u),
+      fabric(paint, piece.body, u, front),
+      fabric(paint, 'swatch', u, front),
       fabric(paint, 'sleeve', u),
     ]);
     mesh.castShadow = true;

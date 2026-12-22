@@ -338,7 +338,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   const M = rim.p.length;
   // 立ちえりは、ふちの小さな段（首の横の、面が切り口とほぼ平行なところ）を拾わず、なめらかに立てる
   // 折り返すえり・フードも同じ（V 字の先は、とがったまま残す）
-  if (kind === 'stand' || kind === 'lapel' || kind === 'hood' || kind === 'hood-in')
+  if (kind !== 'crew' && kind !== 'v' && kind !== 'plain')
     for (let pass = 0; pass < (kind === 'stand' ? 120 : 30); pass++) {
       const p0 = rim.p;
       rim.p = p0.map((v, j) => {
@@ -364,9 +364,9 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
     const s = rim.s[j];
     frames.push({ P, N, D, T, R, psi: rim.psi[j], sFront: Math.min(s, rim.total - s) });
   }
-  // ジャケットのえりは幅が広いので、ふちの小さな折れで断面の向きが1か所だけ変わると、そこが細く飛び出す。
+  // ジャケットとシャツのえりは幅が広いので、ふちの小さな折れで断面の向きが1か所だけ変わると、そこが細く飛び出す。
   // 向きをとなりとならす（V 字の先は、左右で向きが違うのでそのまま）
-  if (kind === 'lapel')
+  if (kind === 'lapel' || kind === 'collar')
     for (let pass = 0; pass < 20; pass++) {
       const d0 = frames.map((f) => f.D);
       frames.forEach((f, j) => {
@@ -389,6 +389,13 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
     return [f.R[0] * r, y, inp.cz + f.R[2] * r];
   };
   const front = (f: Frame) => Math.cos(f.psi); // 前 1、横 0、後ろ -1
+  /**
+   * シャツのえりと、上着の中のフードの、立ち上がる高さ（hs は、ふちが平らなときの高さ）。ふちは首の横（肩の上）で高くなるので、
+   * 同じ高さだけ立てると、そこが角のようにとがる。前から後ろへなだらかに上がる線にそろえる
+   */
+  const [frontY, backY] = [rim.p[0][1], rim.p[M >> 1][1]];
+  const evenTop = (f: Frame, hs: number) =>
+    clamp(lerp(frontY, backY, (1 - front(f)) / 2) + hs - f.P[1], hs * 0.45, hs * 1.5);
   const puff = inp.puffy ? 1.6 : 1;
 
   /** 断面（内側から外側へ）。ψ ごとに */
@@ -422,7 +429,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
         const tip = smooth((0.075 - f.sFront) / 0.06); // えり先に近いほど 1
         const hs = lerp(0.0165, 0.013, smooth((fr + 0.2) / 1.2));
         const L = lerp(0.009, 0.012, smooth((fr + 1) / 1.3)) + 0.026 * tip;
-        const S = standTop(f, hs, 0.003, 0.35);
+        const S = standTop(f, evenTop(f, hs), 0.004, 0.35, 0.5);
         const U = unit(sub(S, f.P));
         const F = add(add(S, f.R, 0.0022), Y, 0.0014);
         // えり先は、前のまん中から外へ開く
@@ -536,7 +543,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
         const r = lerp(lerp(0.004, 0.006, tail), lerp(0.004, 0.013, tail), back);
         const L = lerp(0.01, 0.105, tail * back ** 1.5);
         const lift = lerp(lerp(0.002, 0.004, tail), 0.017, tail * back);
-        const S = standTop(f, hs, 0.005, 0.2);
+        const S = tail ? standTop(f, hs, 0.005, 0.2) : standTop(f, evenTop(f, hs), 0.005, 0.2, 0.3);
         const U = unit(sub(S, f.P));
         return [
           onCloth(f, 0.002, -0.0006),

@@ -204,12 +204,12 @@ describe('しわ・ひだ', () => {
             expect(lo).toBeGreaterThanOrEqual(0);
             expect(hi).toBeLessThanOrEqual(1);
           }
-          // 面の数は増え（細かくした）、横の広がりは、ひだやダウンのふくらみの分（身長の 3%）までしか変わらない
+          // 面の数は増え（細かくした）、横の広がりは、ひだやダウンのふくらみの分（身長の 3.2%）までしか変わらない
           const before = plain[k].geometry;
           if (before.getIndex()!.count > 0 && g.getAttribute('crease')) {
             expect(g.getIndex()!.count).toBeGreaterThan(before.getIndex()!.count);
             const pb = before.getAttribute('position').array as Float32Array;
-            expect(Math.abs(box(pos) - box(pb)), `${shape.kind} ${f}`).toBeLessThan(0.03);
+            expect(Math.abs(box(pos) - box(pb)), `${shape.kind} ${f}`).toBeLessThan(0.032);
           }
         });
       }

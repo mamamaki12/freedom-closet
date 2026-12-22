@@ -64,6 +64,14 @@ body {
   margin: 0;
   letter-spacing: 0.04em;
 }
+.top h1,
+.look-figure figcaption {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.top .badge {
+  flex: none;
+}
 .badge,
 .tag {
   font-size: 0.75rem;
@@ -393,14 +401,17 @@ button.thumb {
   display: flex;
   align-items: center;
   gap: 4px;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
+/* 言葉の途中では、1行に入らないとき（文字を大きくしているときなど）だけ折り返す */
 .thumb-name {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .hint,
@@ -1858,17 +1869,10 @@ p[role='status']:empty {
 
 /* --- 服の名前：「デニムジャケット」のように分けられる長い名前は、言葉の切れ目で2行まで折り返す（途中で切らない） --- */
 .thumb-label:has(.thumb-name.split) {
-  white-space: normal;
   align-items: flex-start;
 }
 .thumb-label:has(.thumb-name.split) .color-dot {
   margin-top: 0.2em;
-}
-.thumb-name.split {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  word-break: keep-all;
 }
 
 /* --- 服を追加：見出しの行（左に「もどる」、右に「完了」） --- */
