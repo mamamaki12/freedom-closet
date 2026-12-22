@@ -3,7 +3,7 @@
 import { COLORS, colorLabel } from '../../domain/colors';
 import { PRESETS } from '../../domain/presets';
 import type { Profile } from '../../domain/profile';
-import { CATEGORIES, CATEGORY_LABELS } from '../../domain/types';
+import { CATEGORIES, CATEGORY_LABELS, seasonOf } from '../../domain/types';
 import type {
   Category,
   ColorName,
@@ -252,9 +252,6 @@ function stepFor(n: number): number {
   while (gcd(s, n) !== 1) s++;
   return s;
 }
-
-const seasonOf = (d: Date): Season =>
-  (['winter', 'spring', 'summer', 'autumn'] as const)[Math.floor(((d.getMonth() + 1) % 12) / 3)];
 
 export function suggestPurchasesLocal(
   closet: GarmentInfo[],

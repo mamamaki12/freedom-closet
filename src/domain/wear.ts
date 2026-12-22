@@ -1,5 +1,5 @@
 // 「着た」記録のまとめ方。コーデ画面の「今日はこれ」と、クローゼットの「しばらく着ていない服」に使う。
-import type { Garment, WearRecord } from './types';
+import { seasonOf, type Garment, type WearRecord } from './types';
 
 export function dayKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -36,6 +36,7 @@ export const IDLE_DAYS = 30;
 /**
  * しばらく着ていない服。記録が一度もない服は、登録から IDLE_DAYS 以上たっていれば入れる。
  * 着た記録を付け始めたばかりの人に全部が並ばないよう、記録が1件もなければ空にする。
+ * 今の季節に着ない服（夏のコートなど）は、着ていなくて当たり前なので入れない。
  * 並びは、着ていない期間の長い順：一度も着ていない服（登録の古い順）→ 最後に着た日の古い順。
  */
 export function idleGarments(
@@ -50,7 +51,9 @@ export function idleGarments(
     const day = last.get(g.id);
     return day ? new Date(`${day}T12:00:00`).getTime() : undefined;
   };
+  const season = seasonOf(now);
   return garments
+    .filter((g) => g.seasons.length === 0 || g.seasons.includes(season))
     .filter((g) => (wornAt(g) ?? g.createdAt) < limit)
     .sort((a, b) => {
       const wa = wornAt(a),
