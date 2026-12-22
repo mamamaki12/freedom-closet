@@ -19,6 +19,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { createAI, type AISettings } from './ai';
+import { useBackToClose } from './components/back';
 import { errorMessage } from './components/common';
 import { ICON } from './components/icons';
 import type { BodyScan } from './body/types';
@@ -127,7 +128,29 @@ export function App() {
     return () => ro.disconnect();
   }, [undo]);
 
-  const backupData = { garments, feedback, wears, profile };
+  // 画面を移ったら上から見せる。クローゼットと設定は、かぶせた画面を閉じたときなどに、見ていた位置へ戻す
+  const view = sheet?.kind ?? tab;
+  const scrollOf = useRef<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const keep = view === 'closet' || view === 'settings';
+    window.scrollTo(0, (keep && scrollOf.current[view]) || 0);
+    if (!keep) return;
+    const save = () => void (scrollOf.current[view] = window.scrollY);
+    window.addEventListener('scroll', save, { passive: true });
+    return () => window.removeEventListener('scroll', save);
+  }, [view]);
+  /** クローゼットの一番上（お知らせや「いま登録した服」）を見せる */
+  const showClosetTop = () => {
+    scrollOf.current.closet = 0;
+    setSheet(null);
+    setTab('closet');
+  };
+
+  // 端末の「戻る」：かぶせた画面 → クローゼット → アプリの外、の順にもどる
+  useBackToClose(tab !== 'closet', () => moveTab('closet'));
+  useBackToClose(!!sheet, () => setSheet(null));
+
+  const backupData = { garments, feedback, wears, profile, bodyScan };
   const reminder = backupReminder(garments, lastBackupAt, backupSnooze);
   const markBackedUp = (at = Date.now()) => setLastBackupAt(saveLastBackup(at));
   const backupNow = async () => {
@@ -194,6 +217,25 @@ export function App() {
         </div>
       )}
       <main>
+        {/* ほかの画面を見ている間も残しておき、もどったときに絞り込みと見ていた位置をそのままにする */}
+        <div hidden={view !== 'closet'}>
+          <ClosetScreen
+            garments={garments}
+            wears={wears}
+            onAdd={(files) => {
+              setJustAdded([]);
+              setSheet({ kind: 'add', files });
+            }}
+            onEdit={(garment) => setSheet({ kind: 'edit', garment })}
+            onStyle={styleWithGarment}
+            justAdded={justAdded}
+            onClearJustAdded={() => setJustAdded([])}
+            setupNote={ai.setupNote?.()}
+            backupReminder={reminder}
+            onBackupNow={backupNow}
+            onSnoozeBackup={() => setBackupSnooze(snoozeBackupReminder())}
+          />
+        </div>
         {sheet?.kind === 'add' ? (
           <AddGarments
             ai={ai}
@@ -225,8 +267,7 @@ export function App() {
             onEdit={(garment) => setSheet({ kind: 'edit', garment })}
             onDone={() => {
               // 登録した服は、クローゼットの一番上の「いま登録した服」で見せる（帯は出さない）
-              setSheet(null);
-              setTab('closet');
+              showClosetTop();
             }}
           />
         ) : sheet?.kind === 'edit' ? (
@@ -265,23 +306,6 @@ export function App() {
               setSheet(null);
             }}
           />
-        ) : tab === 'closet' ? (
-          <ClosetScreen
-            garments={garments}
-            wears={wears}
-            onAdd={(files) => {
-              setJustAdded([]);
-              setSheet({ kind: 'add', files });
-            }}
-            onEdit={(garment) => setSheet({ kind: 'edit', garment })}
-            onStyle={styleWithGarment}
-            justAdded={justAdded}
-            onClearJustAdded={() => setJustAdded([])}
-            setupNote={ai.setupNote?.()}
-            backupReminder={reminder}
-            onBackupNow={backupNow}
-            onSnoozeBackup={() => setBackupSnooze(snoozeBackupReminder())}
-          />
         ) : tab === 'outfit' ? (
           <OutfitScreen
             key={styleWith.n}
@@ -310,7 +334,7 @@ export function App() {
             profile={profile}
             onGoSettings={() => moveTab('settings')}
           />
-        ) : (
+        ) : tab === 'settings' ? (
           <SettingsScreen
             profile={profile}
             bodyScan={bodyScan}
@@ -338,14 +362,18 @@ export function App() {
                 const merged = mergeProfile(profile, restored.profile);
                 setProfile(merged);
                 saveProfile(merged);
+                if (!bodyScan && restored.bodyScan) {
+                  setBodyScan(restored.bodyScan);
+                  saveBodyScan(restored.bodyScan);
+                }
                 markBackedUp(restored.exportedAt);
                 // 戻した服をすぐ見られるよう、クローゼットに移って知らせる
                 setNotice(restoreMessage(restored));
-                setTab('closet');
+                showClosetTop();
               }}
             />
           </SettingsScreen>
-        )}
+        ) : null}
       </main>
 
       {/* 消したあとの「元に戻す」。下のタブのすぐ上に出す（読み上げには下の文で伝える） */}

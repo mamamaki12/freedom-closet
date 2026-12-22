@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { errorMessage } from '../components/common';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { BtnText, ICON } from '../components/icons';
+import type { BodyScan } from '../body/types';
 import type { Profile } from '../domain/profile';
 import type { Feedback, Garment, WearRecord } from '../domain/types';
 import { backupFileName, createBackup, parseBackup, type RestoredBackup } from '../storage/backup';
@@ -13,6 +14,7 @@ export interface BackupData {
   feedback: Feedback[];
   wears: WearRecord[];
   profile: Profile;
+  bodyScan?: BodyScan;
 }
 
 /** バックアップのファイルを作って保存する（設定画面と、クローゼットのお知らせから使う）。終わったら知らせる文を返す */
@@ -22,6 +24,7 @@ export async function exportBackup(data: BackupData): Promise<string> {
     feedback: data.feedback,
     wear: data.wears,
     profile: data.profile,
+    bodyScan: data.bodyScan,
   });
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   const a = document.createElement('a');
@@ -29,7 +32,8 @@ export async function exportBackup(data: BackupData): Promise<string> {
   a.download = backupFileName();
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return `服${data.garments.length}着と、評価・着た記録・サイズの設定を書き出しました。`;
+  const rest = ['評価', '着た記録', 'サイズの設定', ...(data.bodyScan ? ['体型の数字'] : [])];
+  return `服${data.garments.length}着と、${rest.join('・')}を書き出しました。`;
 }
 
 /** 戻したあとに知らせる文 */
@@ -51,7 +55,8 @@ export function restorePlan(restored: RestoredBackup, currentIds: Iterable<strin
     /** 戻せるものが何も入っていない */
     empty:
       restored.garments.length + restored.feedback.length + restored.wear.length === 0 &&
-      !restored.profile,
+      !restored.profile &&
+      !restored.bodyScan,
   };
 }
 
@@ -144,7 +149,7 @@ export function BackupPanel({
         バックアップ
       </legend>
       <p className="hint">
-        服の写真と評価は、この端末のブラウザの中だけに保存されています。機種変更やブラウザのデータ削除に備えて、ときどきファイルに書き出してください。
+        服の写真と評価は、この端末のブラウザの中だけに保存されています。機種変更やブラウザのデータ削除に備えて、ときどきファイルに書き出してください。体の写真から作った体型も、数字だけを入れます（体の写真は入りません）。
       </p>
       {persisted === false && (
         <p className="hint">
@@ -180,7 +185,7 @@ export function BackupPanel({
         <p className="hint">前回の書き出し：{new Date(lastBackupAt).toLocaleDateString('ja-JP')}</p>
       )}
       <p className="hint">
-        戻すと、同じ服は上書きされ、今ある別の服はそのまま残ります。身長・サイズは、この端末でまだ入れていない項目だけ戻します。
+        戻すと、同じ服は上書きされ、今ある別の服はそのまま残ります。身長・サイズ・体型は、この端末でまだ入れていない項目だけ戻します。
       </p>
       {/* 書き出し・戻す最中と、終わったときの知らせ（読み上げにも伝わる） */}
       <p className="hint" role="status">

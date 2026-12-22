@@ -148,13 +148,11 @@ export function scoreCombo(
   // 季節・気温
   const climate = climateFor(request.temperatureC);
   if (climate.seasons.length > 0) {
-    const off = items.filter(
-      (g) =>
-        g.category !== 'shoes' &&
-        g.seasons.length > 0 &&
-        !g.seasons.some((s) => climate.seasons.includes(s)),
-    );
-    score -= off.length * 1.5;
+    // 季節の合わない靴やボトムス（寒い日のサンダル・ショートパンツ、真夏のブーツ）は、
+    // 重ね着で調節できないので大きく引く
+    for (const g of items)
+      if (g.seasons.length > 0 && !g.seasons.some((s) => climate.seasons.includes(s)))
+        score -= g.category === 'shoes' || g.category === 'bottoms' ? 3 : 1.5;
     const main = items.find((g) => g.category === 'tops' || g.category === 'onepiece');
     if (main) score -= Math.abs(main.warmth - climate.warmth) * 0.75;
     const outer = items.find((g) => g.category === 'outer');
@@ -265,6 +263,9 @@ export function pickDiverse(scored: ScoredCombo[], n: number): ScoredCombo[] {
   const sorted = [...scored].sort((a, b) => b.score - a.score);
   const picked: ScoredCombo[] = [];
   const used = new Map<string, number>();
+  const clothes = (c: ScoredCombo) =>
+    outfitKey(c.items.filter((g) => g.category !== 'shoes').map((g) => g.id));
+  const pickedClothes = new Set<string>();
   const remaining = [...sorted];
   while (picked.length < n && remaining.length > 0) {
     let bestIdx = 0;
@@ -275,7 +276,9 @@ export function pickDiverse(scored: ScoredCombo[], n: number): ScoredCombo[] {
         (s, g) => s + (used.get(g.id) ?? 0) * (g.category === 'shoes' ? 0.5 : 1),
         0,
       );
-      const val = remaining[i].score - overlap * 1.2;
+      // 靴だけ違う案は、見た目がほとんど同じなので、ほかに案があれば出さない
+      const same = pickedClothes.has(clothes(remaining[i])) ? 5 : 0;
+      const val = remaining[i].score - overlap * 1.2 - same;
       if (val > bestVal) {
         bestVal = val;
         bestIdx = i;
@@ -283,6 +286,7 @@ export function pickDiverse(scored: ScoredCombo[], n: number): ScoredCombo[] {
     }
     const [c] = remaining.splice(bestIdx, 1);
     picked.push(c);
+    pickedClothes.add(clothes(c));
     for (const g of c.items) used.set(g.id, (used.get(g.id) ?? 0) + 1);
   }
   return picked;

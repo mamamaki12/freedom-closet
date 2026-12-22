@@ -15,7 +15,7 @@ import {
   type Garment,
   type GarmentAnalysis,
 } from '../domain/types';
-import { shrinkPhoto } from '../storage/photo';
+import { PhotoReadError, shrinkPhoto } from '../storage/photo';
 import { EMPTY_DRAFT, type Draft } from './GarmentEditor';
 
 interface Item {
@@ -29,6 +29,8 @@ interface Item {
   draft: Draft;
   garment?: Garment;
   error?: string;
+  /** 写真として開けなかった（画像でないファイルなど）。服としては登録できない */
+  unreadable?: boolean;
 }
 
 function toItems(files: Iterable<File>): Item[] {
@@ -180,7 +182,13 @@ export function AddGarments({
           next.key,
           signal.aborted
             ? { state: 'waiting' }
-            : { state: 'failed', error: errorMessage(e), photo: shrunk, ...analyzed },
+            : {
+                state: 'failed',
+                error: errorMessage(e),
+                unreadable: e instanceof PhotoReadError,
+                photo: shrunk,
+                ...analyzed,
+              },
         ),
       )
       .finally(() => {
@@ -247,7 +255,7 @@ export function AddGarments({
           <div className="status info" role="status">
             {busy > 0
               ? `判定して登録しています…（残り${busy}枚）${current?.progress ? `　${current.progress.message}` : ''}`
-              : `${saved > 0 ? `${saved}着を登録しました。` : ''}${needs.length ? `あと${needs.length}枚、種類を選んでください。` : ''}`}
+              : `${saved > 0 ? `${saved}着を登録しました。` : ''}${needs.length ? `あと${needs.length}枚、確かめてください。` : ''}`}
             {current?.progress?.progress !== undefined && (
               <progress value={current.progress.progress} max={1} />
             )}
@@ -255,24 +263,43 @@ export function AddGarments({
           </div>
 
           {/* 種類が分からなかった写真は1枚ずつ聞く（全部並べると画面が長くなるため） */}
-          {needs.slice(0, 1).map((it) => (
-            <ChooseType
-              key={it.key}
-              item={it}
-              rest={needs.length - 1}
-              onChoose={(p) =>
-                save(
-                  it,
-                  applyPreset(it.draft, p),
-                  it.analysis && it.elapsedMs !== undefined
-                    ? { result: it.analysis, elapsedMs: it.elapsedMs }
-                    : undefined,
-                ).catch((e) => update(it.key, { state: 'failed', error: errorMessage(e) }))
-              }
-              onRemove={() => remove(it.key)}
-              onRetry={() => retry(it.key)}
-            />
-          ))}
+          {needs.slice(0, 1).map((it) =>
+            it.unreadable ? (
+              <div key={it.key} className="choose">
+                <p className="choose-title">写真を開けませんでした。</p>
+                <p className="hint">
+                  画像ではないか、この端末で開けない形式です。別の写真を選んでください。
+                </p>
+                <div className="choose-actions">
+                  <button
+                    className="btn small"
+                    onClick={() => remove(it.key)}
+                    title="この1枚をとばす"
+                  >
+                    <Ban {...ICON} />
+                    <BtnText text="この1枚をとばす" short="とばす" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <ChooseType
+                key={it.key}
+                item={it}
+                rest={needs.length - 1}
+                onChoose={(p) =>
+                  save(
+                    it,
+                    applyPreset(it.draft, p),
+                    it.analysis && it.elapsedMs !== undefined
+                      ? { result: it.analysis, elapsedMs: it.elapsedMs }
+                      : undefined,
+                  ).catch((e) => update(it.key, { state: 'failed', error: errorMessage(e) }))
+                }
+                onRemove={() => remove(it.key)}
+                onRetry={() => retry(it.key)}
+              />
+            ),
+          )}
 
           <div className="grid">
             {items

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { restorePlan } from '../src/screens/BackupPanel';
 import type { RestoredBackup } from '../src/storage/backup';
+import { defaultScan } from '../src/body/measure';
 import type { Garment } from '../src/domain/types';
 
 const g = (id: string) => ({ id }) as Garment;
@@ -28,5 +29,6 @@ describe('戻す前の確認に出す数', () => {
   it('何も入っていなければ empty（戻さずに知らせる）', () => {
     expect(restorePlan(restored(), []).empty).toBe(true);
     expect(restorePlan(restored({ profile: { heightCm: 160 } }), []).empty).toBe(false);
+    expect(restorePlan(restored({ bodyScan: defaultScan({}) }), []).empty).toBe(false);
   });
 });

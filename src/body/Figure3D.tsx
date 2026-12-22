@@ -2,6 +2,7 @@
 import { Rotate3d, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackToClose } from '../components/back';
 import { OutfitFigure } from '../components/OutfitFigure';
 import { bodyShape } from '../domain/look';
 import type { Profile } from '../domain/profile';
@@ -48,6 +49,7 @@ export function Viewer3D({
   const ref = useRef<HTMLCanvasElement>(null);
   const build = useScene(scan, items, scale, profile);
   const [error, setError] = useState(false);
+  useBackToClose(!!onClose, () => onClose?.());
   useEffect(() => {
     let stop: (() => void) | undefined;
     let alive = true;

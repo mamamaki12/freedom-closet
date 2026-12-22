@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BackupFormatError, createBackup, mergeProfile, parseBackup } from '../src/storage/backup';
+import { defaultScan } from '../src/body/measure';
 import type { Garment, WearRecord } from '../src/domain/types';
 
 const photo = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3, 250])], { type: 'image/jpeg' });
@@ -47,6 +48,18 @@ describe('backup', () => {
     expect(back.wear).toEqual(wear);
     expect(back.profile).toEqual(profile);
     expect(back.garments[0]).toMatchObject({ needsReview: true, aiConfidence: 0.4 });
+  });
+
+  it('体の写真から作った体型（数字）も戻る。数字がおかしければ体型だけ戻さない', async () => {
+    const scan = { ...defaultScan({ heightCm: 170 }), views: ['front' as const] };
+    const json = JSON.parse(
+      JSON.stringify(await createBackup({ garments: [garment], feedback: [], bodyScan: scan }, 1)),
+    );
+    expect(parseBackup(JSON.stringify(json)).bodyScan).toEqual(scan);
+    json.bodyScan.torso[0].width = 'とても広い';
+    const broken = parseBackup(JSON.stringify(json));
+    expect(broken.bodyScan).toBeUndefined();
+    expect(broken.garments).toHaveLength(1);
   });
 
   it('前の版のバックアップ（着た記録・サイズなし）も戻せる', async () => {
