@@ -8,6 +8,7 @@
 import { AutoTokenizer, CLIPTextModelWithProjection } from '@huggingface/transformers';
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
+  cutPrompts,
   DEFAULT_LOCAL_MODEL,
   decodeVectors,
   encodeVectors,
@@ -60,6 +61,7 @@ async function embed(prompts: string[], templates: string[]): Promise<Float32Arr
 
 const types = await embed(typePrompts(), TYPE_TEMPLATES);
 const patterns = await embed(patternPrompts(), PATTERN_TEMPLATES);
+const cuts = await embed(cutPrompts(), TYPE_TEMPLATES);
 const dim = types[0].length;
 const bank = (prompts: string[], templates: string[], vectors: Float32Array[]): BankJson => ({
   templates,
@@ -73,17 +75,18 @@ const fresh: TextEmbeddingsJson = {
   logitScale: LOGIT_SCALE,
   types: bank(typePrompts(), TYPE_TEMPLATES, types),
   patterns: bank(patternPrompts(), PATTERN_TEMPLATES, patterns),
+  cuts: bank(cutPrompts(), TYPE_TEMPLATES, cuts),
 };
 
 if (!check) {
   writeFileSync(OUT, JSON.stringify(fresh, null, 1) + '\n');
   console.log(
-    `書き出しました: ${OUT.pathname}（種類 ${types.length} 文、柄 ${patterns.length} 文、${dim} 次元）`,
+    `書き出しました: ${OUT.pathname}（種類 ${types.length} 文、柄 ${patterns.length} 文、袖と丈 ${cuts.length} 文、${dim} 次元）`,
   );
 } else {
   const current = JSON.parse(readFileSync(OUT, 'utf8')) as TextEmbeddingsJson;
   let ok = true;
-  for (const key of ['types', 'patterns'] as const) {
+  for (const key of ['types', 'patterns', 'cuts'] as const) {
     const a = current[key];
     const b = fresh[key];
     if (

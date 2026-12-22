@@ -6,6 +6,7 @@ import type { ClosetAI } from '../ai';
 import { errorMessage, usePhotoUrl } from '../components/common';
 import { shortLabel } from '../domain/colors';
 import { BtnText, ICON } from '../components/icons';
+import { namedCut } from '../domain/look';
 import { applyPreset, PRESETS, presetFor, type Preset } from '../domain/presets';
 import { sizeGroup, type Profile } from '../domain/profile';
 import {
@@ -45,10 +46,16 @@ function toItems(files: Iterable<File>): Item[] {
 /** 判定結果から登録内容を作る。種類が分からなければ undefined */
 export function draftFromAnalysis(a: GarmentAnalysis): Draft | undefined {
   if (!a.category) return undefined;
-  const base: Draft = { ...EMPTY_DRAFT, ...colorsFromAnalysis(a) };
+  // 袖と丈は、写真から見たもの → 名前に書いてあるもの（Claude の「長袖Tシャツ」など。初期値を入れると名前は短くなる）
+  const base: Draft = {
+    ...EMPTY_DRAFT,
+    ...colorsFromAnalysis(a),
+    ...namedCut(a.category, a.subType ?? ''),
+    ...a.cut,
+  };
   const preset = presetFor(a.subType, a.category);
   return preset
-    ? applyPreset(base, preset)
+    ? { ...applyPreset(base, preset), sleeve: base.sleeve, length: base.length }
     : { ...base, category: a.category, subType: a.subType || CATEGORY_LABELS[a.category] };
 }
 

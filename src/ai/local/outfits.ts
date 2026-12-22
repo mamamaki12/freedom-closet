@@ -1,5 +1,6 @@
 // 端末内AIのコーデ提案。種類・色・気温・目的・過去の評価から点数を付けて上位3案を選ぶ。
 import { colorHarmony, garmentLabel, paletteOf, patternBalance } from '../../domain/colors';
+import { cutOf } from '../../domain/look';
 import { bodyTips, type Profile } from '../../domain/profile';
 import type {
   Feedback,
@@ -237,9 +238,10 @@ export function stylingTips(items: GarmentInfo[]): string[] {
   }
   // 「Tシャツ」は袖をまくる対象にしない
   const shirt = /(?<![TＴロ])シャツ|ブラウス/;
-  if (has(top, shirt) && outer) {
+  const longShirt = has(top, shirt) && cutOf(top!).sleeve === 'long';
+  if (longShirt && outer) {
     tips.push('アウターの袖を少しまくって、シャツの袖口をのぞかせると軽く見えます。');
-  } else if (has(top, shirt)) {
+  } else if (longShirt) {
     tips.push('シャツの袖を2回ほどまくると、こなれた印象になります。');
   }
   if (has(top, /ニット|セーター|スウェット|パーカー/) && bottom && bottom.formality !== 'casual') {

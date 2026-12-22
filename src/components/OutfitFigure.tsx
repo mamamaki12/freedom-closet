@@ -2,9 +2,9 @@
 // 服の種類で形を描き分け、服の写真の真ん中あたりを生地の模様として貼り、陰影をつけて立体に見せる。
 import { useId } from 'react';
 import { COLORS } from '../domain/colors';
-import { bodyShape, lookShape, type LookShape, type Sleeve } from '../domain/look';
+import { bodyShape, lookShape, type LookShape } from '../domain/look';
 import type { Profile } from '../domain/profile';
-import type { Garment } from '../domain/types';
+import type { Garment, Sleeve } from '../domain/types';
 import { usePhotoUrl } from './common';
 
 const CX = 70;

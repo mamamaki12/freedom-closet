@@ -12,8 +12,10 @@
 // - 1つの種類に言い方を複数用意し（"a t-shirt" / "a short-sleeve tee"…）、点数を合計する（プロンプトのアンサンブル）
 // - 文のひな型（"a product photo of {}" など）も複数用意して平均する
 // - 帽子・バッグなど服でないものの言い方も用意し、それが1位なら「種類は分からない」と答えて選んでもらう
+// - 袖と丈も、種類が決まったあとに同じ写真の数値から決める（3Dの形に使う）
 // - 柄は種類とは別に、同じ写真で「無地／ボーダー／チェック／花柄／ドット／柄もの」を判定する
-import type { Category, Pattern } from '../../domain/types';
+import { cutOf, namedCut } from '../../domain/look';
+import type { Category, Cut, Length, Pattern, Sleeve } from '../../domain/types';
 import type { AnalyzeOptions } from '../types';
 
 export interface Label {
@@ -210,6 +212,111 @@ export const PATTERN_PROMPTS: { prompts: string[]; pattern: Pattern }[] = [
 ];
 
 /**
+ * 袖と丈の言い方。種類ごとに、同じ項目（袖どうし・丈どうし）の点数の平均を比べる。
+ * margin は、その種類でふつうの袖・丈（domain/look.ts の cutOf）から乗り換えるのに必要な点数の差。
+ * clothing-dataset-small の train 約580枚で決め、test で確かめた（scripts/eval-local-ai.ts。袖の正解率 T シャツ98%・長袖94%）
+ */
+export const CUT_PROMPTS: ({ category: Category; prompts: string[]; margin: number } & Cut)[] = [
+  {
+    category: 'tops',
+    sleeve: 'none',
+    margin: 1.5,
+    prompts: ['a sleeveless top', 'a tank top', 'a garment without sleeves'],
+  },
+  {
+    category: 'tops',
+    sleeve: 'short',
+    margin: 0.8,
+    prompts: [
+      'a short-sleeve t-shirt',
+      'a short-sleeve top',
+      'a short-sleeve button-up shirt',
+      'a top with short sleeves that end above the elbow',
+      'a shirt with short sleeves that end above the elbow',
+      'a summer shirt with half sleeves',
+      'a short sleeve collared shirt',
+      'a summer top with short sleeves',
+    ],
+  },
+  {
+    category: 'tops',
+    sleeve: 'long',
+    margin: 0.4,
+    prompts: [
+      'a long-sleeve t-shirt',
+      'a long-sleeve top',
+      'a long-sleeve button-up shirt',
+      'a top with full-length sleeves reaching the wrists',
+      'a shirt with long sleeves and cuffs',
+      'a shirt with full-length sleeves reaching the wrists',
+      'a long sleeve collared dress shirt',
+      'a warm top with long sleeves',
+    ],
+  },
+  {
+    category: 'onepiece',
+    sleeve: 'none',
+    margin: 0,
+    prompts: ['a sleeveless dress', 'a sleeveless top', 'a garment without sleeves'],
+  },
+  {
+    category: 'onepiece',
+    sleeve: 'short',
+    margin: 0,
+    prompts: ['a short-sleeve dress', 'a short-sleeve top', 'a garment with short sleeves'],
+  },
+  {
+    category: 'onepiece',
+    sleeve: 'long',
+    margin: 0,
+    prompts: ['a long-sleeve dress', 'a long-sleeve top', 'a garment with long sleeves'],
+  },
+  {
+    category: 'outer',
+    sleeve: 'none',
+    margin: 0.8,
+    prompts: ['a sleeveless vest', 'a puffer vest with no sleeves', 'a gilet'],
+  },
+  {
+    category: 'outer',
+    sleeve: 'long',
+    margin: 0,
+    prompts: ['a long-sleeve jacket', 'a jacket with full-length sleeves', 'a coat with sleeves'],
+  },
+  {
+    category: 'outer',
+    length: 'short',
+    margin: 1.5,
+    prompts: [
+      'a short jacket that ends at the waist',
+      'a cropped jacket',
+      'a hip-length jacket',
+      'a waist-length bomber jacket',
+      'a short puffer jacket',
+      'a sports jacket',
+      'a vest',
+      'a leather jacket',
+      'a hooded windbreaker jacket',
+    ],
+  },
+  {
+    category: 'outer',
+    length: 'middle',
+    margin: 0,
+    prompts: [
+      'a long coat that reaches the knees',
+      'a long down coat',
+      'a knee-length puffer coat',
+      'a long overcoat',
+      'a long trench coat',
+      'a mid-thigh length coat',
+      'a parka coat',
+      'a long wool coat',
+    ],
+  },
+];
+
+/**
  * 種類の文のひな型。実写真713枚（clothing-dataset-small）で試し、3つを平均すると
  * 1つだけのときより種類の正解率が約92%→約94.5%に上がった
  */
@@ -227,6 +334,7 @@ export const fillTemplate = (template: string, prompt: string): string =>
   template.replace('{}', prompt);
 export const typePrompts = (): string[] => LABELS.flatMap((l) => l.prompts);
 export const patternPrompts = (): string[] => PATTERN_PROMPTS.flatMap((p) => p.prompts);
+export const cutPrompts = (): string[] => [...new Set(CUT_PROMPTS.flatMap((c) => c.prompts))];
 
 // ---- 説明文の数値（テキスト埋め込み）----
 
@@ -252,6 +360,7 @@ export interface TextEmbeddingsJson {
   logitScale: number;
   types: BankJson;
   patterns: BankJson;
+  cuts: BankJson;
 }
 
 /** 量子化の倍率。長さ1のベクトルの成分は -1〜1 なので int16 に収まる（誤差は 0.00003 程度で判定は変わらない） */
@@ -292,7 +401,7 @@ const sameList = (a: string[], b: string[]) =>
 /** 同梱の数値が、いまの言い方・ひな型・モデルと一致していれば返す（ずれていれば null → 端末で計算し直す） */
 export function bankFromJson(
   json: TextEmbeddingsJson,
-  key: 'types' | 'patterns',
+  key: 'types' | 'patterns' | 'cuts',
   prompts: string[],
   templates: string[],
   modelId: string,
@@ -354,17 +463,66 @@ export function aggregate<T extends { prompts: string[] }>(
 export interface Classified {
   types: { label: Label; score: number }[];
   patterns: { pattern: Pattern; score: number }[];
+  /** 1位の種類としての、袖と丈 */
+  cut: Cut;
 }
 
 export interface Banks {
   types: PromptBank;
   patterns: PromptBank;
+  cuts: PromptBank;
+}
+
+/** 写真の数値から、袖と丈を決める。名前に書いてある項目（「長袖Tシャツ」など）は、写真で決めずに空のまま返す */
+export function guessCut(
+  image: Float32Array,
+  bank: PromptBank,
+  category: Category,
+  subType: string,
+): Cut {
+  const vectors = new Map(bank.prompts.map((p, i) => [p, bank.vectors[i]]));
+  const score = (prompts: string[]) =>
+    prompts.reduce((s, p) => {
+      const v = vectors.get(p);
+      return s + (v ? v.reduce((dot, x, i) => dot + x * image[i], 0) : 0);
+    }, 0) *
+    (LOGIT_SCALE / prompts.length);
+  const usual = cutOf({ category, subType });
+  const named = namedCut(category, subType);
+  const pick = <T extends Sleeve | Length>(
+    options: { value?: T; prompts: string[]; margin: number }[],
+    usualValue: T,
+  ): T | undefined =>
+    options
+      .filter((o) => o.value)
+      .map((o) => ({
+        value: o.value,
+        score: score(o.prompts) - (o.value === usualValue ? 0 : o.margin),
+      }))
+      .sort((a, b) => b.score - a.score)[0]?.value;
+  const options = CUT_PROMPTS.filter((c) => c.category === category);
+  const sleeve = named.sleeve
+    ? undefined
+    : pick(
+        options.map((o) => ({ ...o, value: o.sleeve })),
+        usual.sleeve,
+      );
+  const length = named.length
+    ? undefined
+    : pick(
+        options.map((o) => ({ ...o, value: o.length })),
+        usual.length,
+      );
+  return { ...(sleeve ? { sleeve } : {}), ...(length ? { length } : {}) };
 }
 
 /** 写真の数値（長さ1に正規化済み）から、種類と柄の点数を出す（純粋な計算なのでテストできる） */
 export function classifyEmbedding(image: Float32Array, banks: Banks): Classified {
+  const types = aggregate(LABELS, scorePrompts(image, banks.types));
+  const top = types[0].label;
   return {
-    types: aggregate(LABELS, scorePrompts(image, banks.types)),
+    types,
+    cut: top.category ? guessCut(image, banks.cuts, top.category, top.subType) : {},
     patterns: aggregate(PATTERN_PROMPTS, scorePrompts(image, banks.patterns)).map((r) => ({
       pattern: r.label.pattern,
       score: r.score,
@@ -428,9 +586,7 @@ function attempts(): { device?: Device; dtype: 'fp16' | 'q8' }[] {
 
 interface Vision {
   processor: (image: unknown) => Promise<{ pixel_values: unknown }>;
-  model: ((inputs: {
-    pixel_values: unknown;
-  }) => Promise<{
+  model: ((inputs: { pixel_values: unknown }) => Promise<{
     image_embeds: {
       type: string;
       data: ArrayLike<number>;
@@ -513,7 +669,8 @@ function loadBanks(modelId: string): Promise<Banks> {
     const json = (await import('./textEmbeddings.json')).default as TextEmbeddingsJson;
     const types = bankFromJson(json, 'types', typePrompts(), TYPE_TEMPLATES, modelId);
     const patterns = bankFromJson(json, 'patterns', patternPrompts(), PATTERN_TEMPLATES, modelId);
-    if (types && patterns) return { types, patterns };
+    const cuts = bankFromJson(json, 'cuts', cutPrompts(), TYPE_TEMPLATES, modelId);
+    if (types && patterns && cuts) return { types, patterns, cuts };
     console.warn(
       '同梱の説明文の数値が今の言い方と合わないので、端末で計算します（npm run ai:embeddings で作り直してください）',
     );
@@ -570,8 +727,9 @@ export async function computeBanks(
     };
     const types = await embed(typePrompts(), TYPE_TEMPLATES);
     const patterns = await embed(patternPrompts(), PATTERN_TEMPLATES);
+    const cuts = await embed(cutPrompts(), TYPE_TEMPLATES);
     await (model as unknown as { dispose(): Promise<void> }).dispose?.();
-    return { types, patterns };
+    return { types, patterns, cuts };
   });
 }
 
@@ -617,4 +775,15 @@ export async function classifyGarment(
     options?.signal?.throwIfAborted();
     return classifyEmbedding(image, b);
   });
+}
+
+/** 登録済みの服の袖と丈を、写真から見る（種類は分かっているとき） */
+export async function classifyCut(
+  photo: Blob,
+  modelId: string,
+  category: Category,
+  subType: string,
+): Promise<Cut> {
+  const [, b] = await Promise.all([loadVision(modelId), loadBanks(modelId)]);
+  return guessCut(await embedImage(photo, modelId), b.cuts, category, subType);
 }

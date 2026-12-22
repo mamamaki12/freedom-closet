@@ -6,7 +6,7 @@ import { useBackToClose } from '../components/back';
 import { OutfitFigure } from '../components/OutfitFigure';
 import { bodyShape } from '../domain/look';
 import type { Profile } from '../domain/profile';
-import type { Garment } from '../domain/types';
+import { toInfo, type Garment } from '../domain/types';
 import { defaultScan } from './measure';
 import type { BodyScan } from './types';
 
@@ -114,7 +114,7 @@ export function Figure3D({
   const [open, setOpen] = useState(false);
   // 服の種類・色・体型が変わったときだけ描き直す
   const key =
-    items.map((g) => `${g.id}:${g.subType}:${g.color}`).join('|') + profileJson + (scan?.at ?? '');
+    items.map((g) => JSON.stringify(toInfo(g))).join('|') + profileJson + (scan?.at ?? '');
   const stable = useMemo(() => items, [key]);
   const build = useScene(body, stable, scale, profile);
 

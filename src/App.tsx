@@ -24,6 +24,7 @@ import { errorMessage } from './components/common';
 import { ICON } from './components/icons';
 import type { BodyScan } from './body/types';
 import { shortLabel } from './domain/colors';
+import { needsCut } from './domain/look';
 import type { Profile } from './domain/profile';
 import type { Feedback, Garment, Outfit, WearRecord } from './domain/types';
 import { dayKey } from './domain/wear';
@@ -104,6 +105,31 @@ export function App() {
   useEffect(() => {
     reload().catch((e) => setNotice(`保存データを読み込めませんでした（${errorMessage(e)}）`));
   }, [reload]);
+
+  // 袖と丈を写真から見る前に登録した服（と、名前を直した服）は、手の空いたときに見ておく。
+  // 画面を開いて直しているあいだは止める（直した内容を古い内容で上書きしないように）
+  useEffect(() => {
+    if (sheet) return;
+    const left = garments.filter(needsCut);
+    if (left.length === 0) return;
+    let alive = true;
+    const t = setTimeout(async () => {
+      let changed = false;
+      for (const g of left) {
+        const cut = await ai.guessCut?.(g.photo, g).catch(() => undefined);
+        if (!alive) return;
+        // モデルがまだ端末にない・動かせないときは、次に開いたときに
+        if (!cut) break;
+        await db.saveGarment({ ...g, sleeve: cut.sleeve, length: g.length ?? cut.length });
+        changed = true;
+      }
+      if (alive && changed) await reload();
+    }, 1500);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [garments, sheet, ai, reload]);
 
   // 似た着こなし写真の検索にも、中継サーバーの合言葉を使う
   useEffect(() => lookPhotoFinder.setAccessCode(settings.accessCode), [settings.accessCode]);

@@ -68,6 +68,7 @@ describe('aggregate / mergeAnalysis', () => {
       pattern: pattern as 'solid',
       score,
     })),
+    cut: {},
   });
   const solidPalette = {
     colors: [

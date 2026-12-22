@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   bankFromJson,
   classifyEmbedding,
+  cutPrompts,
   decodeVectors,
   DEFAULT_LOCAL_MODEL,
   encodeVectors,
+  guessCut,
   LABELS,
   normalize,
   PATTERN_PROMPTS,
@@ -37,6 +39,8 @@ describe('同梱の説明文の数値（textEmbeddings.json）', () => {
     expect(patterns).not.toBeNull();
     expect(types!.vectors).toHaveLength(typePrompts().length);
     expect(patterns!.vectors).toHaveLength(patternPrompts().length);
+    const cuts = bankFromJson(json, 'cuts', cutPrompts(), TYPE_TEMPLATES, DEFAULT_LOCAL_MODEL);
+    expect(cuts!.vectors).toHaveLength(cutPrompts().length);
     expect(json.dim).toBe(512);
   });
   it('数値は長さ1に正規化されている', () => {
@@ -98,10 +102,11 @@ describe('scorePrompts / classifyEmbedding', () => {
     expect(r.reduce((s, x) => s + x.score, 0)).toBeCloseTo(1);
   });
   it('種類と柄の両方を、同じ写真の数値から出す', () => {
-    const dim = Math.max(typePrompts().length, patternPrompts().length);
+    const dim = Math.max(typePrompts().length, patternPrompts().length, cutPrompts().length);
     const banks: Banks = {
       types: fakeBank(typePrompts(), dim),
       patterns: fakeBank(patternPrompts(), dim),
+      cuts: fakeBank(cutPrompts(), dim),
     };
     // "jeans" の方向に強く寄せる
     const image = new Float32Array(dim);
@@ -110,6 +115,33 @@ describe('scorePrompts / classifyEmbedding', () => {
     expect(r.types[0].label.subType).toBe('デニム');
     expect(r.types).toHaveLength(LABELS.length);
     expect(r.patterns).toHaveLength(PATTERN_PROMPTS.length);
+  });
+});
+
+describe('袖と丈の判定', () => {
+  const cuts = bankFromJson(json, 'cuts', cutPrompts(), TYPE_TEMPLATES, DEFAULT_LOCAL_MODEL)!;
+  /** その言い方にぴったりの写真のつもりの数値 */
+  const like = (prompt: string) => cuts.vectors[cuts.prompts.indexOf(prompt)];
+
+  it('長袖に見えれば「Tシャツ」でも長袖、半袖に見えれば「シャツ」でも半袖', () => {
+    expect(guessCut(like('a long-sleeve t-shirt'), cuts, 'tops', 'Tシャツ')).toEqual({
+      sleeve: 'long',
+    });
+    expect(guessCut(like('a short-sleeve button-up shirt'), cuts, 'tops', 'シャツ')).toEqual({
+      sleeve: 'short',
+    });
+    expect(guessCut(like('a sleeveless dress'), cuts, 'onepiece', 'ワンピース')).toEqual({
+      sleeve: 'none',
+    });
+  });
+  it('アウターは丈も見る', () => {
+    expect(guessCut(like('a knee-length puffer coat'), cuts, 'outer', 'ダウン').length).toBe(
+      'middle',
+    );
+    expect(guessCut(like('a short puffer jacket'), cuts, 'outer', 'ダウン').length).toBe('short');
+  });
+  it('名前に書いてあれば、写真では決めない', () => {
+    expect(guessCut(like('a short-sleeve t-shirt'), cuts, 'tops', '長袖Tシャツ')).toEqual({});
   });
 });
 
@@ -136,6 +168,7 @@ describe('mergeAnalysis：服でないもの', () => {
           { label: knit, score: 0.3 },
         ],
         patterns: [{ pattern: 'solid', score: 0.9 }],
+        cut: {},
       },
       palette,
     );
@@ -157,6 +190,7 @@ describe('mergeAnalysis：服でないもの', () => {
           { label: other, score: 0.2 },
         ],
         patterns: [{ pattern: 'solid', score: 0.9 }],
+        cut: {},
       },
       palette,
     );

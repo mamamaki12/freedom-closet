@@ -42,6 +42,7 @@ for (const cls of readdirSync(dir).sort()) {
   const files = readdirSync(folder).filter((f) => /\.(jpe?g|png|webp)$/i.test(f));
   let ok = 0;
   const top = new Map<string, number>();
+  const sleeves = { long: 0, short: 0, none: 0 };
   for (const f of files) {
     const blob = new Blob([readFileSync(join(folder, f))], { type: 'image/jpeg' });
     const t0 = performance.now();
@@ -50,6 +51,7 @@ for (const cls of readdirSync(dir).sort()) {
     const best = r.types[0].label;
     if (best.category === EXPECT[cls]) ok++;
     top.set(best.subType, (top.get(best.subType) ?? 0) + 1);
+    if (r.cut.sleeve) sleeves[r.cut.sleeve]++;
   }
   total += files.length;
   correct += ok;
@@ -59,7 +61,7 @@ for (const cls of readdirSync(dir).sort()) {
     .map(([k, v]) => `${k} ${v}`)
     .join(', ');
   rows.push(
-    `${cls.padEnd(11)} ${String(files.length).padStart(3)}枚  正解 ${((ok / files.length) * 100).toFixed(0).padStart(3)}%  上位: ${common}`,
+    `${cls.padEnd(11)} ${String(files.length).padStart(3)}枚  正解 ${((ok / files.length) * 100).toFixed(0).padStart(3)}%  上位: ${common}  袖: 長 ${sleeves.long} 半 ${sleeves.short} なし ${sleeves.none}`,
   );
 }
 console.log(rows.join('\n'));

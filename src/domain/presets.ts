@@ -144,6 +144,9 @@ export function presetFor(
 export function applyPreset<T extends Partial<GarmentInfo>>(g: T, p: Preset): T & Preset {
   return {
     ...g,
+    // 袖と丈は種類によって意味が変わるので、種類を選び直したら決め直す
+    sleeve: undefined,
+    length: undefined,
     category: p.category,
     subType: p.subType,
     seasons: p.seasons,
