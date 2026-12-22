@@ -743,3 +743,35 @@ describe('縦にならす（smoothVertical）', () => {
     expect(Array.from(p)).toEqual(Array.from(before));
   });
 });
+
+describe('えりの形', () => {
+  it('上着の中のフードは背中に垂らさず、面の向きがそろっていないふちでもえりが裏返らない', async () => {
+    const h = await load();
+    for (const weightKg of [65, 100]) {
+      const profile = { heightCm: 172, weightKg, fit: 'mens' as const };
+      const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+      const m = fit.marks;
+      const pieces = (neck: 'hood' | 'hood-in' | 'stand') =>
+        garmentPieces(h, fit, { kind: 'top', sleeve: 'long', hem: 'normal', neck }, {});
+      // 肩より下の背中で、後ろへいちばん出ているところ（首の軸からの距離）
+      const back = (neck: 'hood' | 'hood-in') => {
+        let z = Infinity;
+        for (const { geometry } of pieces(neck)) {
+          const pos = geometry.getAttribute('position');
+          for (let i = 0; i < pos.count; i++)
+            if (pos.getY(i) < m.shoulderY && pos.getY(i) > m.shoulderY - 0.04)
+              z = Math.min(z, pos.getZ(i) - m.neckCz);
+        }
+        return -z;
+      };
+      expect(back('hood') - back('hood-in'), `${weightKg}kg`).toBeGreaterThan(0.01);
+      const rim = neckRim(pieces('stand')[0].geometry, m.neckCz)!;
+      for (let j = 0; j < rim.p.length; j++) {
+        const [p, n] = [rim.p[j], rim.n[j]];
+        const r = Math.hypot(p[0], p[2] - m.neckCz);
+        const out = (n[0] * p[0] + n[2] * (p[2] - m.neckCz)) / r + n[1];
+        expect(out, `${weightKg}kg ${j}`).toBeGreaterThan(0);
+      }
+    }
+  }, 60000);
+});

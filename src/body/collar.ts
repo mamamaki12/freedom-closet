@@ -33,6 +33,15 @@ const unit = (a: V3): V3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+/**
+ * 法線を外（首の軸から離れる向きか、上）へそろえる。服の面には裏表がそろっていないところがあり、
+ * そのまま使うと、えりがそこで裏返って、縦に切れて見える
+ */
+const outward = (n: V3, p: V3, cz: number): V3 => {
+  const r = Math.hypot(p[0], p[2] - cz) || 1;
+  return (n[0] * p[0] + n[2] * (p[2] - cz)) / r + n[1] < 0 ? [-n[0], -n[1], -n[2]] : n;
+};
+
 /** えりぐりのふち：前のまん中から、首の軸のまわりの角度が増える向きに1周（同じ間隔の点） */
 export interface Rim {
   p: V3[];
@@ -186,6 +195,7 @@ export function neckRim(geo: THREE.BufferGeometry, cz: number, M = 192): Rim | u
   }
   // 角度は1周で増えていくようにそろえる（始まりの近くの 2π ↔ 0 の飛びを直す）
   for (let j = 1; j < M; j++) if (rim.psi[j] < rim.psi[j - 1] - Math.PI) rim.psi[j] += 2 * Math.PI;
+  rim.n = rim.n.map((n, j) => outward(n, rim.p[j], cz));
   // 法線はふちに沿って少しならす（ふちの面は小さいので向きがばらつく）
   for (let pass = 0; pass < 10; pass++) {
     const n0 = rim.n.map((v) => [...v] as V3);
@@ -202,11 +212,13 @@ export function neckRim(geo: THREE.BufferGeometry, cz: number, M = 192): Rim | u
  * 服の面に写す：近くの頂点（1cm ほどの範囲を重みづけ）の位置と法線をならした面に下ろして、
  * 法線の向きに h だけ浮かせる（服の面の細かいしわで、えりが波打たないように）
  */
-function surfaceOf(geo: THREE.BufferGeometry, minY: number) {
+function surfaceOf(geo: THREE.BufferGeometry, minY: number, cz: number) {
   const P = geo.getAttribute('position').array as ArrayLike<number>;
   const NN = geo.getAttribute('normal').array as ArrayLike<number>;
   const cand: number[] = [];
   for (let i = 0; i < P.length / 3; i++) if (P[i * 3 + 1] >= minY) cand.push(i);
+  const normal = (i: number) =>
+    outward([NN[i * 3], NN[i * 3 + 1], NN[i * 3 + 2]], [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], cz);
   const SIG = 0.006;
   return (q: V3, h: number): { p: V3; n: V3 } => {
     let best = -1;
@@ -223,9 +235,10 @@ function surfaceOf(geo: THREE.BufferGeometry, minY: number) {
       if (d > 9 * SIG * SIG) continue;
       const k = Math.exp(-d / (2 * SIG * SIG));
       w += k;
+      const m = normal(i);
       for (let e = 0; e < 3; e++) {
         c[e] += P[i * 3 + e] * k;
-        nr[e] += NN[i * 3 + e] * k;
+        nr[e] += m[e] * k;
       }
     }
     if (best < 0) return { p: q, n: [0, 1, 0] };
@@ -236,7 +249,7 @@ function surfaceOf(geo: THREE.BufferGeometry, minY: number) {
       n = unit(nr);
     } else {
       v = [P[best * 3], P[best * 3 + 1], P[best * 3 + 2]];
-      n = unit([NN[best * 3], NN[best * 3 + 1], NN[best * 3 + 2]]);
+      n = unit(normal(best));
     }
     const on = add(q, n, -dot(sub(q, v), n));
     return { p: add(on, n, h), n };
@@ -325,8 +338,8 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   const M = rim.p.length;
   // 立ちえりは、ふちの小さな段（首の横の、面が切り口とほぼ平行なところ）を拾わず、なめらかに立てる
   // 折り返すえり・フードも同じ（V 字の先は、とがったまま残す）
-  if (kind === 'stand' || kind === 'lapel' || kind === 'hood')
-    for (let pass = 0; pass < 30; pass++) {
+  if (kind === 'stand' || kind === 'lapel' || kind === 'hood' || kind === 'hood-in')
+    for (let pass = 0; pass < (kind === 'stand' ? 120 : 30); pass++) {
       const p0 = rim.p;
       rim.p = p0.map((v, j) => {
         const tip = Math.min(rim.s[j], rim.total - rim.s[j]);
@@ -336,7 +349,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
     }
   let minY = Infinity;
   for (const p of rim.p) minY = Math.min(minY, p[1]);
-  const surf = surfaceOf(inp.cloth, minY - 0.1);
+  const surf = surfaceOf(inp.cloth, minY - 0.1, inp.cz);
   const neckR = neckRadius(inp.body, inp.bodyUse, inp.cz);
   const Y: V3 = [0, 1, 0];
   const frames: Frame[] = [];
@@ -351,6 +364,16 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
     const s = rim.s[j];
     frames.push({ P, N, D, T, R, psi: rim.psi[j], sFront: Math.min(s, rim.total - s) });
   }
+  // ジャケットのえりは幅が広いので、ふちの小さな折れで断面の向きが1か所だけ変わると、そこが細く飛び出す。
+  // 向きをとなりとならす（V 字の先は、左右で向きが違うのでそのまま）
+  if (kind === 'lapel')
+    for (let pass = 0; pass < 20; pass++) {
+      const d0 = frames.map((f) => f.D);
+      frames.forEach((f, j) => {
+        const w = 0.5 * smooth((f.sFront - 0.015) / 0.03);
+        f.D = unit(add(add(d0[j], d0[(j + 1) % M], w), d0[(j + M - 1) % M], w));
+      });
+    }
   /** 服の面の上の点（ふちから服の中へ d、面から h 浮かせる） */
   const onCloth = (f: Frame, d: number, h: number): V3 =>
     d <= 0.0005 ? add(add(f.P, f.D, d), f.N, h) : surf(add(f.P, f.D, d), h).p;
@@ -479,9 +502,13 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       // （ふちの高さに合わせて立てると、肩の上で持ち上がって、つばさのようにとがる）
       const yb = rim.p[M >> 1][1] + h;
       const yf = Math.max(rim.p[0][1] + h * 0.85, yb - 0.014);
+      const line = (f: Frame) => lerp(yf, yb, (1 - front(f)) / 2);
+      // 肩の上ではふちが高く、この線がふちのすぐ上（か下）になる。そこだけ持ち上げると角（つの）が立つので、
+      // いちばん足りないところに合わせて、線全体を上げる
+      const lift = clamp(Math.max(...frames.map((f) => f.P[1] + h * 0.45 - line(f))), 0, h * 0.7);
       section = (f) => {
-        const hh = clamp(lerp(yf, yb, (1 - front(f)) / 2) - f.P[1], h * 0.45, h * 1.6);
-        const S = standTop(f, hh, 0.01, 0.25, 0.6);
+        const hh = clamp(line(f) + lift - f.P[1], h * 0.3, h * 2.6);
+        const S = standTop(f, hh, 0.007, 0.25, 0.85);
         const U = unit(sub(S, f.P));
         return [
           onCloth(f, 0.002, -0.0006),
@@ -496,16 +523,19 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       };
       break;
     }
-    case 'hood': {
+    case 'hood':
+    case 'hood-in': {
       // フード：首の後ろで立ち上がって丸く折り返し、ふくらんだまま背中にたたんで垂れる。
-      // 横から前は、首のまわりの太い輪になって前で合わさる
+      // 横から前は、首のまわりの太い輪になって前で合わさる。
+      // 上着を重ねたときは、背中に垂れる部分を作らない（上着の背中より外へ突き出るため）
+      const tail = kind === 'hood' ? 1 : 0;
       section = (f) => {
         const fr = front(f);
         const back = smooth((0.3 - fr) / 1.3); // 後ろ 1、前 0
         const hs = lerp(0.012, 0.024, back);
-        const r = lerp(0.006, 0.013, back);
-        const L = lerp(0.01, 0.105, back ** 1.5);
-        const lift = lerp(0.004, 0.017, back);
+        const r = lerp(lerp(0.004, 0.006, tail), lerp(0.004, 0.013, tail), back);
+        const L = lerp(0.01, 0.105, tail * back ** 1.5);
+        const lift = lerp(lerp(0.002, 0.004, tail), 0.017, tail * back);
         const S = standTop(f, hs, 0.005, 0.2);
         const U = unit(sub(S, f.P));
         return [

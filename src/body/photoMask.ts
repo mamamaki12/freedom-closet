@@ -462,6 +462,35 @@ export function shoulderTop(top: Float32Array, bodyU: [number, number]): Float32
 }
 
 /**
+ * 服の上に立っている、首の筒の高さ（胴の幅に対する割合）。タートルネックなら大きく、丸首なら 0 に近い。
+ * 上から順に行の幅を見て、首の太さ（胴の幅の 12%）になった行から、肩（50%）まで広がる行までの高さを測る
+ * （ハンガーのフックは細いので数えない）。
+ * clothing-dataset-small の長袖・Tシャツ200枚で、0.11 を超えたのはタートルネック22着中13着と、それ以外178着中1着
+ */
+export function neckHeight(
+  mask: Uint8Array,
+  w: number,
+  [x0, x1, y0, y1]: Box,
+  bodyU: [number, number],
+): number {
+  const body = (bodyU[1] - bodyU[0]) * (x1 - x0 + 1);
+  const c = x0 + ((bodyU[0] + bodyU[1]) / 2) * (x1 - x0 + 1);
+  const a = Math.max(x0, Math.floor(c - body / 2));
+  const b = Math.min(x1, Math.floor(c + body / 2));
+  let from: number | undefined;
+  for (let y = y0; y <= y1; y++) {
+    let l = a;
+    let r = b;
+    while (l <= r && !mask[y * w + l]) l++;
+    while (r >= l && !mask[y * w + r]) r--;
+    const width = (r - l + 1) / body;
+    if (width >= 0.12) from ??= y;
+    if (width >= 0.5) return (y - from!) / body;
+  }
+  return 0;
+}
+
+/**
  * 写真の横方向のうち胴が写っている範囲（0〜1、服の範囲の中での割合）。
  * 列ごとに服が写っている高さを数え、真ん中から見て高さが半分以上ある列を胴とみなす（袖は低いので外れる）。
  * 片方の袖が胴にくっついて写っていると、そちら側だけ胴が広く見つかるので、
@@ -1011,6 +1040,48 @@ export function pushPullFill(px: Uint8ClampedArray, w: number, h: number): void 
   }
 }
 
+/**
+ * 無地の服のすそに写った、前の開きやスリットの奥の暗いところを、服から外す（valid を 0 にする。まわりの服の色で埋めるため）。
+ * 外すのは、すそに近い（下から 25%）、地の色よりはっきり暗く、縦に長い小さなかたまりだけ
+ * （すその切り替えやリブのような横に長いものは残す）
+ */
+export function dropHemGaps(px: Uint8ClampedArray, w: number, h: number, valid: Uint8Array): void {
+  const all: number[] = [];
+  for (let i = 0; i < w * h; i += 7) if (valid[i]) all.push(luma(px, i));
+  if (!all.length) return;
+  const base = all.sort((a, b) => a - b)[all.length >> 1];
+  const from = Math.floor(h * 0.75);
+  const dark = (i: number) => valid[i] === 1 && luma(px, i) < base * 0.65;
+  const seen = new Uint8Array(w * h);
+  const gaps = new Uint8Array(w * h);
+  for (let s = from * w; s < w * h; s++) {
+    if (seen[s] || !dark(s)) continue;
+    const part = [s];
+    seen[s] = 1;
+    let [x0, x1, y0, y1] = [w, 0, h, 0];
+    for (let q = 0; q < part.length; q++) {
+      const x = part[q] % w;
+      const y = (part[q] - x) / w;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+      for (const [dx, dy] of NB) {
+        const [nx, ny] = [x + dx, y + dy];
+        const j = ny * w + nx;
+        if (nx < 0 || nx >= w || ny < from || ny >= h || seen[j] || !dark(j)) continue;
+        seen[j] = 1;
+        part.push(j);
+      }
+    }
+    if (y1 > h * 0.9 && y1 - y0 > (x1 - x0) * 1.5 && part.length < w * h * 0.015)
+      for (const i of part) gaps[i] = 1;
+  }
+  // まわりのにじみ（少しだけ暗いところ）まで
+  const grown = dilate(gaps, w, h, 6);
+  for (let i = 0; i < w * h; i++) if (grown[i]) valid[i] = 0;
+}
+
 /** 写真の服がどこに着るものか（生地の見本の選び方と、模様の大きさの基準が変わる） */
 export type PhotoKind = 'upper' | 'lower' | 'shoes';
 
@@ -1018,7 +1089,7 @@ export type PhotoKind = 'upper' | 'lower' | 'shoes';
 /**
  * 切り抜きに残った背景（床の布など）を、色で見分けて服から外す。返すのは外したあとの mask（もとは変えない）。
  *   - ふちから DEEP 画素までの、背景とつながったところ（すその下の影・ふちのにじみ）
- *   - 服に囲まれた小さなかたまり（袖と胴のすき間・脚のあいだ）。柄のある服や、胸の真ん中では、白い柄やロゴを消さないように外さない
+ *   - 服に囲まれたかたまり（袖と胴のすき間・脚のあいだ）。柄のある服や、胸の真ん中では、白い柄やロゴを消さないように外さない
  * 背景の色は、その場所の近くの背景から取る。影になった背景も背景とみなす（明るさだけを暗くした色とも比べる）
  */
 export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uint8Array {
@@ -1114,7 +1185,12 @@ export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uin
     const u = (sumX / part.length - box[0]) / (box[1] - box[0]);
     const v = (sumY / part.length - box[2]) / (box[3] - box[2]);
     const logo = !open && Math.abs(u - 0.5) < 0.2 && v > 0.12;
-    if (part.length < area * 0.02 && !logo) for (const i of part) out[i] = 0;
+    // 胴の脇（まっすぐ下ろした袖と胴のすき間）は大きく写ることがある。服と背景の色がはっきり違うときだけ、大きくても外す
+    const far = Math.min(
+      ...cloth.map((q) => Math.hypot(...q.map((c, k) => c - bg[k][s0] / cnt[s0]))),
+    );
+    const limit = Math.abs(u - 0.5) > 0.2 && far > 150 ? 0.08 : 0.02;
+    if (part.length < area * limit && !logo) for (const i of part) out[i] = 0;
   }
   // 外したところに続く、背景が混ざった細い筋も外す（すき間の先が、服の上の白い線に見えないように）
   ring = [];
