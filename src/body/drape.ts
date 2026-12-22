@@ -654,17 +654,27 @@ export function drape(
     for (let f = 0; f < tri.length; f++) {
       const a = id[tri[f]];
       const b = id[tri[f - (f % 3) + ((f + 1) % 3)]];
-      const v = [0, 1, 2].map((k) => at[b * 3 + k] - at[a * 3 + k]);
-      const w = 1 / (Math.hypot(v[0], v[1], v[2]) + 1e-4);
+      // 何万回も通るので、配列を作らずに書く
+      const x = at[b * 3] - at[a * 3];
+      const y = at[b * 3 + 1] - at[a * 3 + 1];
+      const z = at[b * 3 + 2] - at[a * 3 + 2];
+      const w = 1 / (Math.sqrt(x * x + y * y + z * z) + 1e-4);
       const dd = dW[b] - dW[a];
-      for (const [c, s] of [
-        [a, 1],
-        [b, -1],
-      ]) {
-        let q = c * 12;
-        for (let i = 0; i < 3; i++) for (let j = i; j < 3; j++) fit[q++] += w * v[i] * v[j];
-        for (let i = 0; i < 3; i++) fit[q++] += w * v[i] * dd;
-        for (let i = 0; i < 3; i++) fit[q++] += w * v[i] * s;
+      for (let e = 0; e < 2; e++) {
+        const q = (e ? b : a) * 12;
+        const s = e ? -w : w;
+        fit[q] += w * x * x;
+        fit[q + 1] += w * x * y;
+        fit[q + 2] += w * x * z;
+        fit[q + 3] += w * y * y;
+        fit[q + 4] += w * y * z;
+        fit[q + 5] += w * z * z;
+        fit[q + 6] += w * x * dd;
+        fit[q + 7] += w * y * dd;
+        fit[q + 8] += w * z * dd;
+        fit[q + 9] += s * x;
+        fit[q + 10] += s * y;
+        fit[q + 11] += s * z;
       }
     }
   for (let w = 0; w < W; w++) {

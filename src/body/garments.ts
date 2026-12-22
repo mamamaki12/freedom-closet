@@ -1689,9 +1689,16 @@ function tautRing(rim: [number, number][], y: number, m: Marks): Ring | undefine
   const cz = m.torsoCz(y);
   const hull = convexHull(rim.map(([x, z]): [number, number] => [x, z - cz]));
   if (hull.length < 3) return undefined;
+  // 点ごとに輪を調べると重いので、向きごとの距離を先に出しておく（3度きざみ。ずれは 0.1mm もない）
+  const N = 120;
+  const r = Float32Array.from({ length: N }, (_, b) => {
+    const a = (b / N) * Math.PI * 2;
+    return rayToHull(hull, Math.sin(a), Math.cos(a));
+  });
   return (x, dz) => {
-    const own = Math.hypot(x, dz) || 1;
-    return rayToHull(hull, x / own, dz / own);
+    const f = (Math.atan2(x, dz) / (Math.PI * 2) + 1) * N;
+    const b = Math.floor(f);
+    return lerp(r[b % N], r[(b + 1) % N], f - b);
   };
 }
 
@@ -1727,8 +1734,13 @@ function tautRings(
       else slices.set(q, [[x, z]]);
     }
   }
-  const rings = new Map([...slices].map(([k, pts]) => [k, tautRing(pts, k * STEP, m)]));
-  return (y) => rings.get(Math.round(y / STEP));
+  // 使う高さの分だけ作る
+  const rings = new Map<number, Ring | undefined>();
+  return (y) => {
+    const k = Math.round(y / STEP);
+    if (!rings.has(k)) rings.set(k, tautRing(slices.get(k) ?? [], k * STEP, m));
+    return rings.get(k);
+  };
 }
 
 /**
@@ -1753,6 +1765,7 @@ function fillToHem(upper: THREE.BufferGeometry, lower: THREE.BufferGeometry, y: 
     const cz = m.torsoCz(low.getY(i));
     const [x, dz] = [low.getX(i), low.getZ(i) - cz];
     const own = Math.hypot(x, dz);
+    if (low.getY(i) < y - 0.15) continue;
     const need = (lowTaut(low.getY(i))?.(x, dz) ?? 0) - own;
     const k =
       1 + (Math.max(0, need) * (1 - smooth((y - low.getY(i)) / 0.15))) / Math.max(own, 1e-6);

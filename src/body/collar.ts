@@ -221,17 +221,16 @@ function surfaceOf(geo: THREE.BufferGeometry, minY: number, cz: number) {
     outward([NN[i * 3], NN[i * 3 + 1], NN[i * 3 + 2]], [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], cz);
   const SIG = 0.006;
   return (q: V3, h: number): { p: V3; n: V3 } => {
-    let best = -1;
-    let bd = Infinity;
     let w = 0;
     const c: V3 = [0, 0, 0];
     const nr: V3 = [0, 0, 0];
     for (const i of cand) {
-      const d = (P[i * 3] - q[0]) ** 2 + (P[i * 3 + 1] - q[1]) ** 2 + (P[i * 3 + 2] - q[2]) ** 2;
-      if (d < bd) {
-        bd = d;
-        best = i;
-      }
+      // ほとんどの頂点は高さだけで外れる（1点ごとに全部を調べるので、ここが速さを決める）
+      const y = P[i * 3 + 1] - q[1];
+      if (y > 3 * SIG || y < -3 * SIG) continue;
+      const x = P[i * 3] - q[0];
+      const z = P[i * 3 + 2] - q[2];
+      const d = x * x + y * y + z * z;
       if (d > 9 * SIG * SIG) continue;
       const k = Math.exp(-d / (2 * SIG * SIG));
       w += k;
@@ -241,13 +240,20 @@ function surfaceOf(geo: THREE.BufferGeometry, minY: number, cz: number) {
         nr[e] += m[e] * k;
       }
     }
-    if (best < 0) return { p: q, n: [0, 1, 0] };
     let v: V3;
     let n: V3;
     if (w > 1e-6) {
       v = [c[0] / w, c[1] / w, c[2] / w];
       n = unit(nr);
     } else {
+      // 近くに頂点がなければ、いちばん近い頂点
+      let best = -1;
+      let bd = Infinity;
+      for (const i of cand) {
+        const d = (P[i * 3] - q[0]) ** 2 + (P[i * 3 + 1] - q[1]) ** 2 + (P[i * 3 + 2] - q[2]) ** 2;
+        if (d < bd) [bd, best] = [d, i];
+      }
+      if (best < 0) return { p: q, n: [0, 1, 0] };
       v = [P[best * 3], P[best * 3 + 1], P[best * 3 + 2]];
       n = unit(normal(best));
     }
