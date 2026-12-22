@@ -247,7 +247,8 @@ function profile(x: number, stiff: number): number {
   const u = Math.abs(x);
   if (u >= 2.2) return 0;
   const soft = Math.exp(-u * u);
-  const sharp = Math.max(0, 1 - u / 1.6) ** 1.6;
+  // 山のてっぺんは少し丸める（とがらせると、光の当たり方がそこで切れて、たての境目に見える）
+  const sharp = Math.max(0, 1 - (Math.hypot(u, 0.35) - 0.35) / 1.29) ** 1.6;
   return lerp(soft, sharp, stiff);
 }
 
@@ -643,7 +644,45 @@ export function drape(
         cnt[b] += near;
       }
   const lap = new Float64Array(W);
-  for (let w = 0; w < W; w++) lap[w] = cnt[w] ? sum[w] / cnt[w] - dW[w] : 0;
+  // 面の並びが乱れたところでは、しわの斜面も谷に見えて短い黒い筋になる。
+  // 斜面のぶん（傾き × まわりの点の片寄り）を引いて、本当にへこんでいるところだけを谷にする
+  const at = new Float64Array(W * 3);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) at[id[i] * 3 + k] = m.pos[i * 3 + k];
+  // 点ごとの、まわりの点への向きの積和（xx xy xz yy yz zz）・向きと深さの差の積和・片寄り
+  const fit = new Float64Array(W * 12);
+  for (const tri of m.groups)
+    for (let f = 0; f < tri.length; f++) {
+      const a = id[tri[f]];
+      const b = id[tri[f - (f % 3) + ((f + 1) % 3)]];
+      const v = [0, 1, 2].map((k) => at[b * 3 + k] - at[a * 3 + k]);
+      const w = 1 / (Math.hypot(v[0], v[1], v[2]) + 1e-4);
+      const dd = dW[b] - dW[a];
+      for (const [c, s] of [
+        [a, 1],
+        [b, -1],
+      ]) {
+        let q = c * 12;
+        for (let i = 0; i < 3; i++) for (let j = i; j < 3; j++) fit[q++] += w * v[i] * v[j];
+        for (let i = 0; i < 3; i++) fit[q++] += w * v[i] * dd;
+        for (let i = 0; i < 3; i++) fit[q++] += w * v[i] * s;
+      }
+    }
+  for (let w = 0; w < W; w++) {
+    if (!cnt[w]) continue;
+    const q = fit.subarray(w * 12, w * 12 + 12);
+    const e = (q[0] + q[3] + q[5]) * 1e-3 + 1e-12;
+    const [xx, xy, xz, yy, yz, zz] = [q[0] + e, q[1], q[2], q[3] + e, q[4], q[5] + e];
+    const [c0, c1, c2] = [yy * zz - yz * yz, xz * yz - xy * zz, xy * yz - xz * yy];
+    const det = xx * c0 + xy * c1 + xz * c2;
+    const [gx, gy, gz] = [q[6], q[7], q[8]];
+    const g = [
+      c0 * gx + c1 * gy + c2 * gz,
+      c1 * gx + (xx * zz - xz * xz) * gy + (xy * xz - xx * yz) * gz,
+      c2 * gx + (xy * xz - xx * yz) * gy + (xx * yy - xy * xy) * gz,
+    ];
+    const slope = (g[0] * q[9] + g[1] * q[10] + g[2] * q[11]) / (det || 1);
+    lap[w] = (sum[w] - slope) / cnt[w] - dW[w];
+  }
   const scale = Math.max(1e-5, o.spec.fold * 0.09);
   const crease = new Array<number>(n);
   const ridge = new Array<number>(n);

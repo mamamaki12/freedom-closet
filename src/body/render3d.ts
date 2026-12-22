@@ -14,7 +14,7 @@ import { Sway } from './sway';
 import { FABRIC_SPECS, fabricOf } from './fabric';
 import { seedOf } from './drape';
 import { patternTilt, plainCloth, seamlessTile, softenWrinkles } from './tile';
-import { flattenShading, pullToBase, SWATCH_PASSES } from './unwrinkle';
+import { dropFaintMarks, flattenShading, pullToBase, SWATCH_PASSES } from './unwrinkle';
 import {
   boxBlur,
   columnSpans,
@@ -169,8 +169,10 @@ export async function garmentTextures(
       for (let i = 0; i < onCloth.length; i++) if (!onCloth[i]) data.data[i * 4 + 3] = 0;
     }
     // 無地の服には柄がないので、残った大きな影・シワ・ハイライトは、地の色の濃淡として地の色へ寄せる
-    if (opts.solid)
+    if (opts.solid) {
       pullToBase(data.data, whole.width, whole.height, onCloth, { scale: 2, darkTol: 1.4 });
+      dropFaintMarks(data.data, whole.width, whole.height, onCloth);
+    }
     pushPullFill(data.data, whole.width, whole.height);
     wctx.putImageData(data, 0, 0);
   } else {

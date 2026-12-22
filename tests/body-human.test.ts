@@ -514,6 +514,28 @@ describe('服の切り出し', () => {
     }
   }, 60000);
 
+  it('袖のない服は、わきに腕の布を残さず、肩先まで胴の布で作る', async () => {
+    const h = await load();
+    const profile = { heightCm: 158, weightKg: 50, fit: 'womens' as const };
+    for (const warp of [true, false]) {
+      const fit = fitHuman(h, defaultScan(profile), profile, { warp });
+      const m = fit.marks;
+      const shape: LookShape = { kind: 'top', sleeve: 'none', hem: 'normal', neck: 'crew' };
+      const geo = garmentPieces(h, fit, shape)[0].geometry;
+      // 袖の見本（group 2）は使わない
+      expect(geo.groups[2].count, `${warp}`).toBe(0);
+      // わきより下に、腕の軸より外の布がない
+      const pos = geo.getAttribute('position').array;
+      for (let i = 0; i < pos.length; i += 3) {
+        const y = pos[i + 1];
+        if (y > m.shoulderY - 0.06 || y < m.elbow[0][1]) continue;
+        const k = (m.shoulderY - y) / (m.shoulder[1][1] - m.elbow[1][1]);
+        const arm = m.shoulder[1][0] + (m.elbow[1][0] - m.shoulder[1][0]) * k;
+        expect(Math.abs(pos[i]), `${warp} ${y}`).toBeLessThan(Math.abs(arm) + 0.005);
+      }
+    }
+  }, 60000);
+
   /** 向き（36 区切り）ごとの、軸からのいちばん外の距離。y0〜y1 の高さの点だけ */
   const ring = (
     pos: ArrayLike<number>,

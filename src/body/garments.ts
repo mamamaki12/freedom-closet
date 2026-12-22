@@ -802,7 +802,7 @@ function bridgeSlices(
 /**
  * 大きく動かした頂点を、まわりの（動かしていない）頂点のあいだに膜を張るようにならす。
  * くぼみの壁を外へ押し出すと、壁の面どうしが重なって裏返ることがあるので、それをほどく。
- * 体（ゆとりをつけた面）より内側には戻さない。
+ * 体（ゆとりをつけた面）より内側には戻さない（give を渡すと、その分だけ戻してよい）。
  */
 function relax(
   p: Float32Array,
@@ -810,12 +810,13 @@ function relax(
   nb: { start: Int32Array; adj: Int32Array },
   axis: (y: number) => [number, number],
   times: number,
+  give = 0,
 ) {
   if (!verts.length) return;
   const floor = new Float32Array(verts.length);
   verts.forEach((i, q) => {
     const [cx, cz] = axis(p[i * 3 + 1]);
-    floor[q] = Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz);
+    floor[q] = Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz) - give;
   });
   const next = new Float32Array(verts.length * 3);
   for (let t = 0; t < times; t++) {
@@ -1369,7 +1370,7 @@ function upperPiece(
     const web: [number, number][] = [];
     for (let i = 0; i < pos.length / 3; i++) {
       const w =
-        smooth((pos[i * 3 + 1] - m.chestY + 0.07) / 0.04) *
+        smooth((pos[i * 3 + 1] - m.chestY + 0.16) / 0.13) *
         smooth((0.32 - aux.armK[i]) / 0.3) *
         smooth((0.85 - nrm[i * 3 + 1]) / 0.4) *
         (1 - smooth(neckWeight(mesh, i) / 0.3));
@@ -1432,16 +1433,10 @@ function upperPiece(
       if (!isArm(i)) c = Math.min(c, at[i * 3 + 1] - (opts.cutY ?? opts.hemY));
       const k = aux.armK[i];
       if (sleeve > 0.1) return k >= 0 ? Math.min(c, sleeve - k) : c;
-      // 袖なし：肩先からわきの下へ、少し内にかたむけてまっすぐ切る（腕に直角に切ると、短い袖のように残る）
-      const x = Math.abs(pos[i * 3]);
-      const up = pos[i * 3 + 1] - m.shoulderY;
-      const s = m.shoulder[pos[i * 3] < 0 ? 0 : 1];
-      // わきの下より下は急に内へ（腕の内側に布を残さない）。胴に近い点は残す（わきに穴をあけない）
-      const w = mesh.parts[i * 4 + 1];
-      const arm = smooth((w - 0.1) / 0.5);
-      const edge = Math.abs(s[0]) + 0.012 + up * 0.25;
-      if (w > 0.05) return Math.min(c, edge + lerp(0.015, Math.min(0, up + 0.045) * 1.5, arm) - x);
-      return up > -0.1 && x > Math.abs(s[0]) - 0.04 ? Math.min(c, 0.01) : c;
+      // 袖なし：腕の骨の重みがまん中くらいのところで切る。重みは肩先からわきの下までなめらかに変わるので、
+      // 位置で切るより袖ぐりの線がなめらかになり、わきにぎざぎざやひらひらが残らない。
+      // ゆとりの大きいベストは、わきで布が折れ重なりやすいので、少し内側で切る
+      return Math.min(c, ((opts.ease < 0.024 ? 0.6 : 0.4) - mesh.parts[i * 4 + 1]) * 0.06);
     },
     ease: (i, up) => {
       const y = pos[i * 3 + 1];
@@ -1475,7 +1470,8 @@ function upperPiece(
     // 腕か（骨の重み）・前か（胴の軸より前）・左か。袖は左右で別に測る。
     // 背中は写真の裏返しではなく生地の見本にする（前のプリントやボタンが背中に出ないように）
     fields: [
-      (i) => mesh.parts[i * 4 + 1] - 0.5,
+      // 袖のない服は、肩先まで胴の布のまま（袖の見本を当てると、肩先のまわりで模様が放射状に伸びる）
+      (i) => (sleeve > 0.1 ? mesh.parts[i * 4 + 1] - 0.5 : -1),
       // 前か背中かは、垂らしたあとの服の位置で分ける（股の下の面は、垂らすと前後が入れかわることがある）
       (i, at) => at[i * 3 + 2] - m.torsoCz(at[i * 3 + 1]),
       (i) => pos[i * 3],
@@ -1505,7 +1501,7 @@ function upperPiece(
           const lower = verts.filter((i) => pos[i * 3 + 1] < m.chestY - 0.02);
           const floor = lower.map((i) => {
             const [cx, cz] = axis(p[i * 3 + 1]);
-            return Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz);
+            return Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz) - opts.ease * 0.4;
           });
           const moved = bridgeSlices(p, verts, axis, 0.995);
           relax(p, moved, nb, axis, 12);
@@ -1518,9 +1514,33 @@ function upperPiece(
             0.985,
             0.002,
           );
+          // 胸の下の面は下を向いていて頂点の高さがつまっているので、外へ出しただけだと横に筋が残る。
+          // そこを膜のように張り直し、胸の先のとがりは、ゆとりの一部を使って丸める
+          const give = opts.ease * 0.4;
+          const bust = verts.filter(
+            (i) =>
+              Math.abs(pos[i * 3 + 1] - m.chestY + 0.07) < 0.06 &&
+              pos[i * 3 + 2] > m.torsoCz(pos[i * 3 + 1]) + 0.02,
+          );
+          relax(p, bust, nb, axis, 30, give);
           // 輪切りごとの橋渡し・垂らしと、おなかの凹凸で横にできた段を、上下になだらかにつなぐ
           smoothVertical(p, lower, nb, axis, floor, 40);
           hangFromShoulder(p);
+          // 袖のない服は、わきの下で腕より外へふくらませない（厚いベストの帯が、腕の前をふさがないように）
+          if (sleeve < 0.1)
+            for (let i = 0; i < pos.length / 3; i++) {
+              if (mesh.parts[i * 4 + 1] > 0.7) continue;
+              const side = p[i * 3] < 0 ? 0 : 1;
+              const ax = m.armAxis[side];
+              const y = p[i * 3 + 1];
+              const [q, d] = y > ax.e[1] ? [ax.s, ax.d1] : [ax.e, ax.d2];
+              const arm = Math.abs(q[0] + (d[0] * (y - q[1])) / Math.min(-0.2, d[1]));
+              // 肩に近いところは、そのまま
+              const near = 1 - smooth((m.shoulderY - y - 0.015) / 0.025);
+              const limit = arm - (opts.puffy ? 0.014 : 0.006) + 0.05 * near;
+              const x = Math.abs(p[i * 3]);
+              if (x > limit) p[i * 3] *= limit / x;
+            }
         }
       : undefined,
     photoRect: opts.photoRect,

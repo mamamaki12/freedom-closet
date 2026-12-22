@@ -367,3 +367,86 @@ function pullOnce(
     }
   }
 }
+
+/**
+ * 無地の服：地の色へ寄せたあとに、切れぎれに残った細い線（折り目・縫い目・ひもの跡）を消す（px を書き換える）。
+ * 地の色との差がある画素をつながりごとに見て、どこも差が小さいものを地の色の濃淡へ戻す。
+ * 色みが地と同じなら、細い線と、ほとんどが薄いかげは、一部が濃くても戻す（折り目・縫い目の陰）。
+ * ロゴ・ボタン・切り替えのように、はっきり違う画素を含むつながりは、ふちまでそのまま残す
+ */
+export function dropFaintMarks(
+  px: Uint8ClampedArray,
+  w: number,
+  h: number,
+  valid: Uint8Array,
+  { from = 0.07, lum = 0.75, chroma = 0.12, shade = 1.7 } = {},
+): void {
+  const n = w * h;
+  const Y = new Float32Array(n);
+  const lin = (i: number) => [0, 1, 2].map((e) => toLinear[px[i * 4 + e]]);
+  // 地の色：チャンネルごとの中央値
+  const list: number[] = [];
+  for (let i = 0; i < n; i++) if (valid[i]) list.push(i);
+  if (list.length < 16) return;
+  const base = [0, 1, 2].map((e) =>
+    median(
+      Float32Array.from(list, (i) => toLinear[px[i * 4 + e]]),
+      list.length,
+    ),
+  );
+  const luma = (c: number[]) => Math.log(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] + 0.01);
+  const tint = (c: number[]) => {
+    const t = c[0] + c[1] + c[2] + 0.02;
+    return [(c[0] - c[1]) / t, (c[2] - c[1]) / t];
+  };
+  const Y0 = luma(base);
+  const [A0, B0] = tint(base);
+  const C = new Float32Array(n);
+  const marked = new Uint8Array(n);
+  for (const i of list) {
+    const c = lin(i);
+    const [a, b] = tint(c);
+    Y[i] = luma(c) - Y0;
+    C[i] = Math.hypot(a - A0, b - B0);
+    if (Math.abs(Y[i]) > from || C[i] > from * 0.4) marked[i] = 1;
+  }
+  const stack: number[] = [];
+  for (const s of list) {
+    if (marked[s] !== 1) continue;
+    const part: number[] = [];
+    // 地との差のいちばん大きいところ（明るさ・色み）と明るさの平均、幅が 3 画素あるところの数
+    let [maxY, maxC, sumY, solid] = [0, 0, 0, 0];
+    stack.push(s);
+    marked[s] = 2;
+    while (stack.length) {
+      const i = stack.pop()!;
+      part.push(i);
+      maxY = Math.max(maxY, Math.abs(Y[i]));
+      maxC = Math.max(maxC, C[i]);
+      sumY += Math.abs(Y[i]);
+      const x = i % w;
+      let around = 0;
+      for (let dy = -w; dy <= w; dy += w)
+        for (let dx = -1; dx <= 1; dx++) {
+          const j = i + dy + dx;
+          if (x + dx < 0 || x + dx >= w || j < 0 || j >= n || !marked[j]) continue;
+          around++;
+          if (marked[j] !== 1) continue;
+          marked[j] = 2;
+          stack.push(j);
+        }
+      if (around === 9) solid++;
+    }
+    const faint = maxY < lum && maxC < chroma;
+    const shadow =
+      maxY < shade &&
+      maxC < chroma * 0.8 &&
+      (solid < part.length * 0.3 || sumY < part.length * 0.45);
+    if (!faint && !shadow) continue;
+    for (const i of part) {
+      // 織り目くらいの濃淡（from の半分まで）は残す
+      const k = Math.exp(clamp(Y[i], -from / 2, from / 2));
+      for (let e = 0; e < 3; e++) px[i * 4 + e] = fromLinear(base[e] * k);
+    }
+  }
+}

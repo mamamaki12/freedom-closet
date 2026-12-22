@@ -230,6 +230,32 @@ describe('しわ・ひだ', () => {
     expect(Array.from(a)).toEqual(Array.from(b));
     expect(Array.from(a)).not.toEqual(Array.from(c));
   }, 60000);
+
+  it('なだらかな斜面は谷と数えない（腰やひざに短い黒い筋を出さない）', async () => {
+    const h = await load();
+    const profile = { heightCm: 172, weightKg: 65, fit: 'mens' as const };
+    const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+    const m = fit.marks;
+    const g = garmentPieces(
+      h,
+      fit,
+      { kind: 'top', sleeve: 'short', hem: 'normal', neck: 'crew' },
+      { bodyU: [0.2, 0.8] },
+      undefined,
+      { spec: FABRIC_SPECS.shirting, seed: 7 },
+    )[0].geometry;
+    const pos = g.getAttribute('position').array;
+    const crease = g.getAttribute('crease').array;
+    let dark = 0;
+    let n = 0;
+    // 腰の少し上（面の並びが乱れているところ）の胴
+    for (let i = 0; i < crease.length; i++)
+      if (Math.abs(pos[i * 3 + 1] - (m.waistY + 0.015)) < 0.02 && Math.abs(pos[i * 3]) < 0.12) {
+        n++;
+        if (crease[i] > 0.1) dark++;
+      }
+    expect(dark / n).toBeLessThan(0.04);
+  }, 60000);
 });
 
 it('drape は面を細かくして、しわの値の属性を足す', async () => {
