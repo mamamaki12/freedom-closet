@@ -68,34 +68,54 @@ export function neckRim(geo: THREE.BufferGeometry, cz: number, M = 192): Rim | u
     weld[i] = w;
   }
   const W = first.length;
-  const half = new Set<number>();
+  // 1回しか使われない辺がふち（面の裏表がそろっていないところがあるので、向きは見ない）
+  const uses = new Map<number, number>();
   for (let f = 0; f < I.length; f += 3)
     for (let e = 0; e < 3; e++) {
       const a = weld[I[f + e]];
       const b = weld[I[f + ((e + 1) % 3)]];
-      if (a !== b) half.add(a * W + b);
+      if (a === b) continue;
+      const k = Math.min(a, b) * W + Math.max(a, b);
+      uses.set(k, (uses.get(k) ?? 0) + 1);
     }
-  // 逆向きの辺がない辺がふち。向きをたどって輪にする
-  const next = new Int32Array(W).fill(-1);
-  for (const k of half) {
+  const link = new Map<number, Set<number>>();
+  const join = (a: number, b: number) => link.set(a, (link.get(a) ?? new Set()).add(b));
+  for (const [k, c] of uses) {
+    if (c !== 1) continue;
     const a = Math.floor(k / W);
-    const b = k - a * W;
-    if (!half.has(b * W + a)) next[a] = b;
+    join(a, k - a * W);
+    join(k - a * W, a);
+  }
+  // ふちをたどって輪にする。通った点にもどったら、そこまでを1つの輪として切り離す
+  const loops: number[][] = [];
+  for (const s of link.keys()) {
+    const path = [s];
+    const at = new Map([[s, 0]]);
+    while (path.length) {
+      const v = path[path.length - 1];
+      const [w] = link.get(v)!;
+      if (w === undefined) {
+        at.delete(v);
+        path.pop();
+        continue;
+      }
+      link.get(v)!.delete(w);
+      link.get(w)!.delete(v);
+      const k = at.get(w);
+      if (k === undefined) {
+        at.set(w, path.length);
+        path.push(w);
+        continue;
+      }
+      loops.push(path.slice(k));
+      for (const q of path.splice(k + 1)) at.delete(q);
+    }
   }
   const ang = (v: number) => Math.atan2(P[first[v] * 3], P[first[v] * 3 + 2] - cz);
-  const seen = new Uint8Array(W);
   let best: number[] | undefined;
   let bestY = -Infinity;
-  for (let s = 0; s < W; s++) {
-    if (next[s] < 0 || seen[s]) continue;
-    const loop: number[] = [];
-    let v = s;
-    while (v >= 0 && !seen[v]) {
-      seen[v] = 1;
-      loop.push(v);
-      v = next[v];
-    }
-    if (v !== s || loop.length < 8) continue;
+  for (const loop of loops) {
+    if (loop.length < 8) continue;
     let wind = 0;
     let y = 0;
     for (let k = 0; k < loop.length; k++) {
@@ -303,6 +323,14 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   const rim = neckRim(inp.cloth, inp.cz);
   if (!rim) return undefined;
   const M = rim.p.length;
+  // 立ちえりは、ふちの小さな段（首の横の、面が切り口とほぼ平行なところ）を拾わず、なめらかに立てる
+  if (kind === 'stand')
+    for (let pass = 0; pass < 30; pass++) {
+      const p0 = rim.p;
+      rim.p = p0.map((v, j) =>
+        add(add(v, sub(p0[(j + 1) % M], v), 0.25), sub(p0[(j + M - 1) % M], v), 0.25),
+      );
+    }
   let minY = Infinity;
   for (const p of rim.p) minY = Math.min(minY, p[1]);
   const surf = surfaceOf(inp.cloth, minY - 0.1);

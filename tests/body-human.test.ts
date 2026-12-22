@@ -5,6 +5,8 @@ import { garmentPieces, Layers, neighbors, smoothVertical, underwear } from '../
 import { blendFor, fitHuman, parseHuman, type Human } from '../src/body/human';
 import { defaultScan } from '../src/body/measure';
 import { ellipse } from '../src/body/sizes';
+import { neckRim } from '../src/body/collar';
+import { FABRIC_SPECS } from '../src/body/fabric';
 import type { LookShape } from '../src/domain/look';
 import type * as THREE from 'three';
 
@@ -410,6 +412,49 @@ describe('服の切り出し', () => {
     }
     return r;
   };
+  it('体の写真で変形した体型でも、重ね着したダウンのえりが立ち、パンツのすそは平らに切れる', async () => {
+    const h = await load();
+    for (const profile of [
+      { heightCm: 170, weightKg: 62, fit: 'mens' as const },
+      { heightCm: 158, weightKg: 50, fit: 'womens' as const },
+    ]) {
+      const fit = fitHuman(h, defaultScan(profile), profile, { warp: true });
+      const m = fit.marks;
+      const layers = new Layers(m.torsoCz);
+      const cloth = (weave: keyof typeof FABRIC_SPECS) => ({ spec: FABRIC_SPECS[weave], seed: 3 });
+      const top: LookShape = { kind: 'top', sleeve: 'long', hem: 'normal', neck: 'v' };
+      const down: LookShape = {
+        kind: 'outer',
+        length: 'short',
+        puffy: true,
+        sleeve: 'long',
+        neck: 'stand',
+      };
+      for (const [shape, weave] of [
+        [top, 'jersey'],
+        [down, 'down'],
+      ] as const) {
+        const [body] = garmentPieces(h, fit, shape, {}, layers, cloth(weave));
+        const rim = neckRim(body.geometry, m.neckCz)!;
+        // えりぐりの輪は首のまわり（すその輪や、折れた布をたどった長い輪ではない）
+        expect(Math.min(...rim.p.map((q) => q[1])), profile.fit).toBeGreaterThan(m.chestY - 0.03);
+        expect(rim.total, profile.fit).toBeLessThan(0.56);
+      }
+      const wide: LookShape = { kind: 'pants', width: 'wide', length: 'full' };
+      const [pants] = garmentPieces(h, fit, wide, {}, undefined, cloth('denim'));
+      const pos = pants.geometry.getAttribute('position').array;
+      // すその高さ：向きごとのいちばん低い点が、だいたいそろう
+      const low = new Array<number>(24).fill(Infinity);
+      const [ax, , az] = m.foot[1].ankle;
+      for (let i = 0; i < pos.length; i += 3) {
+        if (pos[i] < 0) continue;
+        const k = Math.floor((Math.atan2(pos[i + 2] - az, pos[i] - ax) / Math.PI + 1) * 12) % 24;
+        low[k] = Math.min(low[k], pos[i + 1]);
+      }
+      expect(Math.max(...low) - Math.min(...low), profile.fit).toBeLessThan(0.012);
+    }
+  }, 60000);
+
   it('コート・ワンピースの上下は、腰で段にならずにつながる', async () => {
     const h = await load();
     const profile = { heightCm: 170, weightKg: 62, fit: 'mens' as const };

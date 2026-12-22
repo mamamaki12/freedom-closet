@@ -447,7 +447,8 @@ function foldField(o: DrapeOpts): {
         a: ((i + R(-0.3, 0.3)) / nh) * TAU - Math.PI,
         y0: m.crotchY - legLen * R(0.08, 0.35),
         grow: legLen * R(0.2, 0.4),
-        w: lerp(0.007, 0.012, stiff),
+        // 脚の面は粗いので、細くすると点々とへこんで見える
+        w: lerp(0.012, 0.016, stiff),
         spread: 0.015 * wide,
         amp: A * R(0.35, 0.8) * lerp(0.35, 1.1, wide),
         drift: R(-0.6, 0.6),
@@ -626,10 +627,20 @@ export function drape(
       for (let e = 0; e < 3; e++) {
         const a = id[tri[f + e]];
         const b = id[tri[f + ((e + 1) % 3)]];
-        sum[a] += dW[b];
-        cnt[a]++;
-        sum[b] += dW[a];
-        cnt[b]++;
+        // 近い点ほど重く（面の大きさがそろっていないところで、なだらかな傾きを谷と数えて黒い点にしないように）
+        const [i, j] = [tri[f + e] * 3, tri[f + ((e + 1) % 3)] * 3];
+        const near =
+          1 /
+          (Math.hypot(
+            m.pos[i] - m.pos[j],
+            m.pos[i + 1] - m.pos[j + 1],
+            m.pos[i + 2] - m.pos[j + 2],
+          ) +
+            1e-4);
+        sum[a] += dW[b] * near;
+        cnt[a] += near;
+        sum[b] += dW[a] * near;
+        cnt[b] += near;
       }
   const lap = new Float64Array(W);
   for (let w = 0; w < W; w++) lap[w] = cnt[w] ? sum[w] / cnt[w] - dW[w] : 0;
@@ -822,6 +833,21 @@ export function hems(
   for (let w = 0; w < W; w++) {
     const l = Math.hypot(E[w * 3], E[w * 3 + 1], E[w * 3 + 2]) || 1;
     for (let k = 0; k < 3; k++) E[w * 3 + k] /= l;
+  }
+  // 輪全体の外向き（すそなら下）へ寄せる（折れた小さな面で逆を向いた点の折り返しが、とげのように外へ出ないように）
+  const all = new Map<number, [number, number, number]>();
+  const rim = new Set(border.flatMap((e) => [id[e.a], id[e.b]]));
+  for (const w of rim) {
+    const s = all.get(find(w)) ?? [0, 0, 0];
+    for (let k = 0; k < 3; k++) s[k] += E[w * 3 + k];
+    all.set(find(w), s);
+  }
+  for (const w of rim) {
+    const s = all.get(find(w))!;
+    const l = Math.hypot(...s) || 1;
+    const v = [0, 1, 2].map((k) => E[w * 3 + k] + (1.5 * s[k]) / l);
+    const vl = Math.hypot(...v) || 1;
+    for (let k = 0; k < 3; k++) E[w * 3 + k] = v[k] / vl;
   }
   const pos = m.pos.slice();
   const nrm = m.nrm.slice();

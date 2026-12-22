@@ -182,9 +182,14 @@ export class Layers {
 
   /**
    * p の頂点 verts を、すでに着た服より gap だけ外へ出す。
-   * from があれば、その高さから下がる布とみなす：中の服のすそで外へ出た布は、その下でもへこまず、ほぼまっすぐ落ちる
+   * from があれば、その高さから下がる布とみなす：中の服のすそで外へ出た布は、その下でもへこまず、ほぼまっすぐ落ちる。
+   * to があれば、その高さへ向かって押し出すのをやめる（肩の上の面を横へ押すと、首のまわりで布が折れ重なる）
    */
-  push(p: Float32Array, verts: Iterable<number>, from?: number, gap = 0.003): void {
+  push(
+    p: Float32Array,
+    verts: Iterable<number>,
+    { from, to = Infinity, gap = 0.003 }: { from?: number; to?: number; gap?: number } = {},
+  ): void {
     for (const i of verts) {
       const x = p[i * 3];
       const y = p[i * 3 + 1];
@@ -198,7 +203,7 @@ export class Layers {
       // 下がる布は、押し出したところとの境目に折れ目（陰の線）ができないように、なめらかに移る
       const want = from === undefined ? Math.max(r, need + gap) : softMax(r, need + gap, 0.004);
       if (want <= r) continue;
-      const k = want / r;
+      const k = lerp(want / r, 1, smooth((y - to) / 0.03 + 1));
       p[i * 3] = x * k;
       p[i * 3 + 2] = cz + (z - cz) * k;
     }
@@ -369,8 +374,9 @@ export interface CutSpec {
   around?: { cz: (y: number) => number; from: number };
   /** 重ね着（下に着た服より外へ出し、この服も覚える）。torso は腕でない頂点 */
   layers?: Layers;
-  /** この高さから下がる布（Layers.push の from） */
+  /** この高さから下がる布／この高さまで外へ出す（Layers.push の from と to） */
   hangFrom?: number;
+  layerTo?: number;
   torso?: (i: number) => boolean;
   /** しわ・ひだ・すその厚み（drape.ts）。なければ切り出したまま。levels は面を細かくする回数 */
   soft?: { opts: DrapeOpts; levels?: number; skipHem?: (cx: number, cy: number) => boolean };
@@ -401,7 +407,7 @@ export function cutPiece(
   if (spec.layers) {
     const torso: number[] = [];
     for (let i = 0; i < n; i++) if (!spec.torso || spec.torso(i)) torso.push(i);
-    spec.layers.push(p, torso, spec.hangFrom);
+    spec.layers.push(p, torso, { from: spec.hangFrom, to: spec.layerTo });
   }
   // 法線は切る前のメッシュ全体から取り、継ぎ目や切り口で陰影が途切れないようにする
   const full = vertexNormals(p, mesh.index);
@@ -1195,6 +1201,12 @@ export function neckline(
     const [a1, q1] = samples[Math.min(samples.length - 1, k + 1)];
     table[b] = a <= a0 ? q0 : a >= a1 ? q1 : q0 + ((q1 - q0) * (a - a0)) / (a1 - a0);
   }
+  // 首の横で、前と後ろの弧のつなぎ目が角にならないようにならす（V の先はそのまま）
+  for (let pass = 0; pass < 12; pass++) {
+    const t0 = table.slice();
+    for (let b = NECK_BINS / 4; b < NECK_BINS; b++)
+      table[b] = (t0[b - 1] + 2 * t0[b] + t0[b + 1]) / 4;
+  }
   const front: V3 = [0, fy, surfaceZ(cloth, mesh.index, body, 0, fy, 1) ?? cz + 0.05];
   const back: V3 = [0, by, surfaceZ(cloth, mesh.index, body, 0, by, -1) ?? cz - 0.05];
   return {
@@ -1331,7 +1343,8 @@ function upperPiece(
     ease: (i, up) => {
       // 肩の上は布が体にのるので、横や胸ほど離れない（離すと、えりの横がつばさのように持ち上がる）
       const high = smooth((pos[i * 3 + 1] - m.chestY) / 0.03);
-      const rest = 1 - 0.65 * smooth((up - 0.2) / 0.6) * high;
+      // 首の付け根も、谷になっているので離さない（両側の布が重なって、えりぐりがぎざぎざになる）
+      const rest = (1 - 0.65 * smooth((up - 0.2) / 0.6) * high) * (1 - 0.6 * neckWeight(mesh, i));
       if (!isArm(i)) return opts.ease * rest;
       const k = aux.armK[i];
       // 半袖は袖口に向かって腕から少し離れる（本物の袖のように、袖口が腕にはりつかない）
@@ -1402,6 +1415,7 @@ function upperPiece(
     swatchMatch: ctx.match && { ...ctx.match, near: ctx.tile },
     around: { cz: m.torsoCz, from: opts.fade[0] },
     layers: ctx.layers,
+    layerTo: m.shoulderY,
     torso: (i) => !isArm(i),
     rimY: opts.cutY,
     soft: ctx.cloth && {
@@ -1585,7 +1599,7 @@ function skirtPiece(
           p[i] = (x / own) * r;
           p[i + 2] = lerp(m.torsoCz(join.y), cz, k) + (dz / own) * r;
         }
-        skin.push(p, Array(p.length / 3).keys(), join.y, 0.007);
+        skin.push(p, Array(p.length / 3).keys(), { from: join.y, gap: 0.007 });
       }),
     // 下に向かって少し広がる
     ease: (i) => opts.ease + Math.max(0, m.hipY - pos[i * 3 + 1]) * opts.flare,
@@ -1644,7 +1658,8 @@ function overShoes(p: Float32Array, room: ShoeRoom) {
 
 /**
  * 脚の布をまっすぐ落とす：脚の軸のまわりの向きごとに、太もも・ふくらはぎの出っぱりのあいだを直線で渡す
- * （細いひざに沿わせると、ひざの下で急にふくらんで見えるため）。amount は寄せる割合（1 で完全に直線）
+ * （細いひざに沿わせると、ひざの下で急にふくらんで見えるため）。amount は寄せる割合（1 で完全に直線）、
+ * hem はすそを足首へすぼめない割合
  */
 function fallStraight(
   p: Float32Array,
@@ -1653,6 +1668,7 @@ function fallStraight(
   legT: (i: number) => number,
   to: number,
   amount: number,
+  hem: number,
 ) {
   const S = 24;
   const T = 32;
@@ -1696,9 +1712,28 @@ function fallStraight(
     const [first, last] = [hull[0], hull[hull.length - 1]];
     for (let t = 0; t < T; t++)
       if (first && !cover[t * S + a]) cover[t * S + a] = t < first[0] ? first[1] : last[1];
+    // すそを足首へすぼめない分：太ももの下からふくらはぎの出っぱりを通る直線
+    // （ふくらはぎが太ももより出ていれば、そこから先は同じ太さ）へ、hem だけ寄せる
+    if (hem > 0 && hull.length) {
+      const T0 = Math.round(T * 0.2);
+      const r0 = cover[T0 * S + a];
+      let [slope, end] = [-Infinity, T];
+      for (let t = Math.round(T * 0.45); t < T; t++) {
+        const k = (r[t * S + a] - r0) / (t - T0);
+        if (r[t * S + a] && k > slope) [slope, end] = [k, k > 0 ? t : T];
+      }
+      for (let t = T0; t < T; t++) {
+        const line = r0 + slope * (Math.min(t, end) - T0);
+        cover[t * S + a] += Math.max(0, line - cover[t * S + a]) * hem;
+      }
+    }
   }
+  // となりの向きまで広げてから（すねの角が出て、点々とへこんで見えないように）、
   // となりの向き・高さとならす（向きごとの筋を作らない）
-  r = cover;
+  r = cover.map((v, k) => {
+    const [row, a] = [k - (k % S), k % S];
+    return Math.max(v, cover[row + ((a + 1) % S)], cover[row + ((a + S - 1) % S)]);
+  });
   for (let pass = 0; pass < 3; pass++) {
     const next = new Float32Array(S * T);
     for (let t = 0; t < T; t++)
@@ -1793,8 +1828,12 @@ function pantsPiece(
         for (let i = 0; i < mesh.parts.length / 4; i++)
           if (mesh.parts[i * 4 + 2] >= 0.5 && legT(i) >= 0.02 && (pos[i * 3] < 0 ? 0 : 1) === s)
             verts.push(i);
-        // 細いパンツは脚の形に半分ほど沿う
-        fallStraight(p, verts, legAxis(s), legT, opts.to, opts.width === 'slim' ? 0.5 : 1);
+        // 足の甲は上を向いた面なので、ゆとりで持ち上げない（すそで布が折れ重なって、ぎざぎざになる）
+        for (const i of verts)
+          p[i * 3 + 1] = lerp(p[i * 3 + 1], pos[i * 3 + 1], smooth((legT(i) - 0.85) / 0.07));
+        // 細いパンツは脚の形にいくらか沿う。太いパンツのすそは、ふくらはぎと同じ太さのまま
+        const [amount, hem] = { slim: [0.8, 0], regular: [1, 0.4], wide: [1, 1] }[opts.width];
+        fallStraight(p, verts, legAxis(s), legT, opts.to, amount, hem);
         // まん中を越えて、反対の脚に入らないように
         const side = s === 0 ? -1 : 1;
         for (const i of verts) if (p[i * 3] * side < 0.001) p[i * 3] = 0.001 * side;
