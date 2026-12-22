@@ -90,6 +90,8 @@ export interface Paint {
   seed?: number;
   /** プリーツスカート */
   pleats?: boolean;
+  /** 前立てとボタンを描く（無地のシャツ。写真のボタンは、しわをならすときに消えるため）。half はポロシャツの、胸までの前立て */
+  placket?: 'full' | 'half';
 }
 
 const SKIN = new THREE.MeshStandardMaterial({
@@ -111,6 +113,8 @@ export function fabric(
   sway?: SwayUniform,
   /** 前のまん中に、合わせの線を描く（上着） */
   front = false,
+  /** 前立てを描く高さの範囲 [上, 下]（シャツ） */
+  placket?: [number, number],
 ): THREE.MeshPhysicalMaterial {
   const base =
     kind === 'whole'
@@ -154,6 +158,7 @@ export function fabric(
     cloth: c,
     sway,
     front,
+    placket,
   });
   return mat;
 }
@@ -168,12 +173,19 @@ export function fabric(
  *   頂点の rib が 1 のところ（すそ・袖口・えりのリブ）はゴム編みの模様にする
  * - front：上着の前のまん中に、合わせの線（重なった布のふちと、その陰）を描く。写真のファスナーは、しわやゆがみを
  *   ならすときに消えるので、これがないと頭からかぶる服に見える
+ * - placket：シャツの前立て（2本の縫い目）と、同じ間隔のボタンを描く
  */
 function clothShader(
   mat: THREE.MeshPhysicalMaterial,
-  opts: { swatch?: THREE.Texture; cloth?: FabricSpec; sway?: SwayUniform; front?: boolean },
+  opts: {
+    swatch?: THREE.Texture;
+    cloth?: FabricSpec;
+    sway?: SwayUniform;
+    front?: boolean;
+    placket?: [number, number];
+  },
 ) {
-  const { swatch, cloth, sway, front } = opts;
+  const { swatch, cloth, sway, front, placket } = opts;
   if (!swatch && !cloth && !sway) return;
   mat.onBeforeCompile = (shader) => {
     if (sway) swayVertex(shader, sway);
@@ -247,6 +259,29 @@ diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
 \tdiffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - on * max( edge * 0.6, shade ) ), diffuseColor.rgb + vec3( 0.045 ) * on * edge, dark );
 }
 `;
+      if (placket) {
+        shader.uniforms.placketY = { value: new THREE.Vector2(...placket) };
+        fPars += 'uniform vec2 placketY;\n';
+        mapChunk += `
+if ( vClothPos.z > 0.0 && vClothPos.y < placketY.x && vClothPos.y > placketY.y ) {
+\tfloat px = max( max( fwidth( vClothPos.x ), fwidth( vClothPos.y ) ), 0.0003 );
+\tfloat lum = dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) );
+\t// 暗い服では、線とボタンを明るくする
+\tfloat dark = 1.0 - smoothstep( 0.01, 0.06, lum );
+\t// 両はしの縫い目と、ポロシャツの前立ての下のはし
+\tfloat d = max( abs( vClothPos.x ) - 0.0095, placketY.y + 0.001 - vClothPos.y );
+\tfloat line = 1.0 - smoothstep( 0.0005, 0.0005 + px, abs( d ) );
+\tdiffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - 0.3 * line ), diffuseColor.rgb + vec3( 0.03 ) * line, dark );
+\tfloat gap = 0.046;
+\tfloat y = mod( placketY.x - vClothPos.y, gap ) - gap * 0.5;
+\tfloat r = length( vec2( vClothPos.x, y ) );
+\tfloat button = 1.0 - smoothstep( 0.0034, 0.0034 + px, r );
+\tfloat rim = button * smoothstep( 0.0022, 0.0034, r );
+\tvec3 shell = mix( diffuseColor.rgb, vec3( 0.75 ), mix( 0.55, 0.12, dark ) );
+\tdiffuseColor.rgb = mix( diffuseColor.rgb, shell * ( 1.0 - 0.45 * rim ), button );
+}
+`;
+      }
       normalChunk += `
 {
 \tfloat clothH = clothS.r * clothK.x;
@@ -272,7 +307,7 @@ diffuseColor.rgb *= 1.0 - clothK.w * vFold.x;
     shader.fragmentShader = frag;
   };
   mat.customProgramCacheKey = () =>
-    `cloth-${swatch ? 1 : 0}-${cloth ? 1 : 0}-${sway ? 1 : 0}-${front ? 1 : 0}`;
+    `cloth-${swatch ? 1 : 0}-${cloth ? 1 : 0}-${sway ? 1 : 0}-${front ? 1 : 0}-${placket ? 1 : 0}`;
 }
 
 /**
@@ -1377,6 +1412,11 @@ export function buildGarment(
   // 回したときに揺れる（素材ごとのばね。sway.ts）
   const u = sway && paint.cloth ? sway.add(paint.cloth) : undefined;
   const front = shape.kind === 'outer';
+  const m = fig.fit.marks;
+  const placket: [number, number] | undefined = paint.placket && [
+    m.shoulderY + 0.03,
+    paint.placket === 'half' ? m.chestY - 0.03 : m.ankleY,
+  ];
   for (const piece of garmentPieces(
     fig.human,
     fig.fit,
@@ -1403,7 +1443,7 @@ export function buildGarment(
       geo.setAttribute('swing', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     // 材質は 0: 前（写真1枚）、1: 背中・パンツなど（生地の見本）、2: 袖（袖の見本）
     const mesh = new THREE.Mesh(piece.geometry, [
-      fabric(paint, piece.body, u, front),
+      fabric(paint, piece.body, u, front, piece.body === 'whole' ? placket : undefined),
       fabric(paint, 'swatch', u, front),
       fabric(paint, 'sleeve', u),
     ]);

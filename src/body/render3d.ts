@@ -266,7 +266,9 @@ export async function garmentTextures(
   bmp.close();
   // 3Dでえりを作る服は、写真のえりのところ（首のまわり）を生地の模様でうめる。
   // 写真のえりが胸に写ったまま、3Dのえりと二重に見えないように
-  const depth = opts.neck ? COLLAR_DEPTH[opts.neck] : undefined;
+  const base = opts.neck ? COLLAR_DEPTH[opts.neck] : undefined;
+  // 無地のえり付きは、前立てとボタンも3Dで描くので、写真に写った前立ての開きも深めにうめる
+  const depth = base && opts.solid && opts.neck === 'collar' ? { ...base, center: 0.36 } : base;
   if (ok && depth) {
     const W = whole.width;
     const H = whole.height;
@@ -591,6 +593,9 @@ function paintFor(g: Garment): Promise<Paint> {
     p = garmentTextures(g.photo, color, { kind, neck, solid: !isPatterned(g) }).catch(() => ({}));
     paints.set(g.photo, p);
   }
+  const look = lookShape(g);
+  const buttons =
+    (look.kind === 'top' || look.kind === 'dress') && look.neck === 'collar' && !isPatterned(g);
   // 素材ごとの光り方・しわ。しわの形は服ごとに決まった乱数で、開くたびに同じになる
   return p.then((t) => ({
     ...t,
@@ -598,6 +603,7 @@ function paintFor(g: Garment): Promise<Paint> {
     cloth: FABRIC_SPECS[fabricOf(g)],
     seed: seedOf(g.id),
     pleats: /プリーツ/.test(g.subType),
+    placket: buttons ? (/ポロ/.test(g.subType) ? 'half' : 'full') : undefined,
   }));
 }
 
