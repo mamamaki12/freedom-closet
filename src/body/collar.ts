@@ -324,12 +324,15 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   if (!rim) return undefined;
   const M = rim.p.length;
   // 立ちえりは、ふちの小さな段（首の横の、面が切り口とほぼ平行なところ）を拾わず、なめらかに立てる
-  if (kind === 'stand')
+  // 折り返すえり・フードも同じ（V 字の先は、とがったまま残す）
+  if (kind === 'stand' || kind === 'lapel' || kind === 'hood')
     for (let pass = 0; pass < 30; pass++) {
       const p0 = rim.p;
-      rim.p = p0.map((v, j) =>
-        add(add(v, sub(p0[(j + 1) % M], v), 0.25), sub(p0[(j + M - 1) % M], v), 0.25),
-      );
+      rim.p = p0.map((v, j) => {
+        const tip = Math.min(rim.s[j], rim.total - rim.s[j]);
+        const w = kind === 'lapel' ? 0.25 * smooth((tip - 0.015) / 0.03) : 0.25;
+        return add(add(v, sub(p0[(j + 1) % M], v), w), sub(p0[(j + M - 1) % M], v), w);
+      });
     }
   let minY = Infinity;
   for (const p of rim.p) minY = Math.min(minY, p[1]);
@@ -402,15 +405,19 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
         // えり先は、前のまん中から外へ開く
         const side: V3 = f.psi < Math.PI ? f.T : [-f.T[0], -f.T[1], -f.T[2]];
         const spread = 0.016 * tip;
+        const leaf = (d: number, open: number, h: number): V3 =>
+          surf(add(add(f.P, f.D, d), side, open), h).p;
         return [
           onCloth(f, 0.002, -0.0006),
           add(f.P, U, hs * 0.5),
           S,
           F,
           add(add(add(f.P, U, hs * 0.55), f.R, 0.0045), side, spread * 0.25),
-          add(onCloth(f, 0.0015, 0.0042), side, spread * 0.45),
-          add(onCloth(f, L * 0.55, 0.003), side, spread * 0.75),
-          add(onCloth(f, L, 0.0024), side, spread),
+          // 羽は、開いた先の服の面にのせる（面からの浮きが足りないと、服にもぐってえりの形が見えない）
+          leaf(0.0015, spread * 0.45, 0.0052),
+          leaf(L * 0.55, spread * 0.75, 0.005),
+          leaf(L, spread, 0.0042),
+          leaf(L - 0.0008, spread, 0.0006),
         ];
       };
       break;
@@ -579,6 +586,15 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
         return [p[0] * f, p[1], inp.cz + (p[2] - inp.cz) * f];
       });
     });
+  }
+  // シャツのえり先は、前のはしも服の面まで折り下ろす（布の厚みの陰が出て、えり先の形が見えるように）
+  if (kind === 'collar') {
+    const edge = (c: (typeof cols)[number]) => ({
+      ...c,
+      pts: c.pts.map((p, k) => (k >= 5 ? surf(p, 0.0006).p : p)),
+    });
+    cols.unshift(edge(cols[0]));
+    cols.push(edge(cols[cols.length - 1]));
   }
   // 1周するえりは、はじめの断面を終わりにもう一度置く（模様の座標が 1 周ぶん進んだところで閉じる）
   if (!open) cols.push({ pts: cols[0].pts, s: rim.total });

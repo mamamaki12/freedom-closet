@@ -1280,6 +1280,9 @@ function upperFolds(
   };
 }
 
+/** 肩先から下がるにつれて、布が体からゆとりの分だけ離れるまでの高さ（身長＝1。約 20cm） */
+const SHOULDER_FALL = 0.12;
+
 /** 上半身の服（トップス・アウター・ワンピースの上）をタイツから切り出す。えりがあれば、えりも */
 function upperPiece(
   ctx: Ctx,
@@ -1315,6 +1318,105 @@ function upperPiece(
     m.wrist[0][1] - m.shoulder[0][1],
     m.wrist[0][2] - m.shoulder[0][2],
   );
+  // 肩にのるところの、体とのすき間（中に服を着ていれば、その上にのる分）
+  // タイツは体から 5mm ほど離れているので、ほぼそのままで体にふれて見える
+  const rest = opts.puffy
+    ? 0.007
+    : opts.ease < 0.024
+      ? 0.0005
+      : ctx.layers?.covers(m.chestY)
+        ? 0.007
+        : 0.002;
+  // 肩先の上の面の高さ
+  let topY = m.shoulderY;
+  for (let i = 0; i < pos.length / 3; i++)
+    if (Math.abs(Math.abs(pos[i * 3]) - Math.abs(m.shoulder[0][0])) < 0.008)
+      topY = Math.max(topY, pos[i * 3 + 1]);
+  /** 肩にのっているところ（0）から、ゆとりの分だけ離れて下がるところ（1）まで。胴は肩先からの高さ、袖は腕に沿った長さで */
+  const fallen = (i: number) => {
+    const w = smooth((mesh.parts[i * 4 + 1] - 0.2) / 0.6);
+    const torso = smooth((topY - pos[i * 3 + 1]) / SHOULDER_FALL);
+    return lerp(torso, smooth(aux.armK[i] / 0.4), w);
+  };
+  /**
+   * 肩から下がる布：袖は、肩先と腕の凹凸のあいだをまっすぐ渡り、肩と胸のあいだの溝（わきの上）は膜を張るように渡る。
+   */
+  const hangFromShoulder = (p: Float32Array) => {
+    const nb = neighbors(mesh.index, pos.length / 3);
+    // 袖をならすときは、胴の頂点（腕の軸から遠い）に引っぱられないように、腕の面だけでつなぐ
+    const armNb = neighbors(
+      Array.from(mesh.index).filter((_, q, all) => {
+        const f = q - (q % 3);
+        return isArm(all[f]) && isArm(all[f + 1]) && isArm(all[f + 2]);
+      }),
+      pos.length / 3,
+    );
+    const nrm = smoothNormals(vertexNormals(pos, mesh.index), mesh.index, 4);
+    // ゆとりをつけた面より内には入らない（くぼみをまたぐだけで、出っぱりはつぶさない）
+    const base = p.slice();
+    const pushOut = (i: number) => {
+      // 肩先に近いほど、体にふれるところ（rest）まで寄ってよい
+      let d = 0;
+      let out = 0;
+      for (let e = 0; e < 3; e++) {
+        d += (p[i * 3 + e] - base[i * 3 + e]) * nrm[i * 3 + e];
+        out += (base[i * 3 + e] - pos[i * 3 + e]) * nrm[i * 3 + e];
+      }
+      d += Math.max(0, out - rest) * (1 - fallen(i));
+      if (d < 0) for (let e = 0; e < 3; e++) p[i * 3 + e] -= nrm[i * 3 + e] * d;
+    };
+    const web: [number, number][] = [];
+    for (let i = 0; i < pos.length / 3; i++) {
+      const w =
+        smooth((pos[i * 3 + 1] - m.chestY + 0.07) / 0.04) *
+        smooth((0.32 - aux.armK[i]) / 0.3) *
+        smooth((0.85 - nrm[i * 3 + 1]) / 0.4) *
+        (1 - smooth(neckWeight(mesh, i) / 0.3));
+      if (w > 0.01) web.push([i, w * 0.5]);
+    }
+    const next = new Float32Array(web.length * 3);
+    for (let t = 0; t < 40; t++) {
+      web.forEach(([i, w], q) => {
+        const c = nb.start[i + 1] - nb.start[i];
+        for (let e = 0; e < 3; e++) {
+          let sum = 0;
+          for (let k = nb.start[i]; k < nb.start[i + 1]; k++) sum += p[nb.adj[k] * 3 + e];
+          next[q * 3 + e] = lerp(p[i * 3 + e], sum / c, w);
+        }
+      });
+      web.forEach(([i], q) => {
+        for (let e = 0; e < 3; e++) p[i * 3 + e] = next[q * 3 + e];
+        pushOut(i);
+      });
+    }
+    for (const side of [0, 1]) {
+      const ax = m.armAxis[side];
+      const verts: number[] = [];
+      for (let i = 0; i < pos.length / 3; i++)
+        if (isArm(i) && pos[i * 3] < 0 === (side === 0) && aux.armK[i] > 0.06 && aux.armK[i] < 0.93)
+          verts.push(i);
+      // 高さ y での腕の軸 [x, z]
+      const axis = (y: number): [number, number] => {
+        const e = ax.at(0.5);
+        const [q, d] = y > e[1] ? [ax.s, ax.d1] : [e, ax.d2];
+        const t = (y - q[1]) / Math.min(-0.2, d[1]);
+        return [q[0] + d[0] * t, q[2] + d[2] * t];
+      };
+      // 肩先の太さのまま落ち（二の腕やひじの形を拾わない）、ひじから袖口へ向かって、もとの細さにもどる
+      const own = verts.map((i) => [p[i * 3], p[i * 3 + 2]]);
+      drapeAround(p, verts, axis, ax.at(0.14)[1], 0.985, 0);
+      verts.forEach((i, q) => {
+        const back = smooth((aux.armK[i] - 0.35) / 0.5);
+        p[i * 3] = lerp(p[i * 3], own[q][0], back);
+        p[i * 3 + 2] = lerp(p[i * 3 + 2], own[q][1], back);
+      });
+      const floor = verts.map((i) => {
+        const [cx, cz] = axis(p[i * 3 + 1]);
+        return Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz);
+      });
+      smoothVertical(p, verts, armNb, axis, floor, 40);
+    }
+  };
   const spec: CutSpec = {
     keep: (i, at) => {
       // 腕はすそでは切らない（長袖の手首はすそより下にある）
@@ -1341,21 +1443,30 @@ function upperPiece(
       return up > -0.1 && x > Math.abs(s[0]) - 0.04 ? Math.min(c, 0.01) : c;
     },
     ease: (i, up) => {
-      // 肩の上は布が体にのるので、横や胸ほど離れない（離すと、えりの横がつばさのように持ち上がる）
-      const high = smooth((pos[i * 3 + 1] - m.chestY) / 0.03);
-      // 首の付け根も、谷になっているので離さない（両側の布が重なって、えりぐりがぎざぎざになる）
-      const rest = (1 - 0.65 * smooth((up - 0.2) / 0.6) * high) * (1 - 0.6 * neckWeight(mesh, i));
-      if (!isArm(i)) return opts.ease * rest;
+      const y = pos[i * 3 + 1];
+      // 布は肩にのって下がる：肩の上の面では体にふれ、肩先から下がるほど、ゆとりの分だけ離れる
+      const onTop = smooth((up - 0.2) / 0.6) * smooth((y - m.chestY) / 0.03);
+      const hang = fallen(i) * (1 - onTop) * (1 - 0.6 * neckWeight(mesh, i));
+      const slack = (opts.ease - rest) * hang;
+      if (!isArm(i)) return rest + slack;
       const k = aux.armK[i];
+      // 袖は腕の上側（外側）にのり、余った布は下側（内側）にたまる。前と後ろは今までどおりのゆとり
+      const under = lerp(
+        1,
+        lerp(1.5, 0.4, smooth((up + 0.35) / 0.7)),
+        Math.max(smooth((k - 0.05) / 0.25), smooth(up / 0.3)),
+      );
       // 半袖は袖口に向かって腕から少し離れる（本物の袖のように、袖口が腕にはりつかない）
       if (sleeve < 0.5)
         return (
-          opts.ease * 0.9 * rest +
-          (sleeve > 0.1 ? 0.007 * smooth((k - 0.02) / Math.max(0.05, sleeve - 0.02)) : 0)
+          rest +
+          (slack * 0.9 +
+            (sleeve > 0.1 ? 0.007 * smooth((k - 0.02) / Math.max(0.05, sleeve - 0.02)) : 0)) *
+            under
         );
       // 長袖はひじから袖口へ細くなる
       return lerp(
-        (opts.ease * 0.9 + 0.003 * smooth(k / 0.5)) * rest,
+        rest + (slack * 0.9 + 0.003 * smooth(k / 0.5) * hang) * under,
         opts.cuff,
         smooth((k - 0.4) / 0.5),
       );
@@ -1408,6 +1519,7 @@ function upperPiece(
           );
           // 輪切りごとの橋渡し・垂らしと、おなかの凹凸で横にできた段を、上下になだらかにつなぐ
           smoothVertical(p, lower, nb, axis, floor, 40);
+          hangFromShoulder(p);
         }
       : undefined,
     photoRect: opts.photoRect,
