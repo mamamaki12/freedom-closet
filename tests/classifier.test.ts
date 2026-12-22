@@ -13,6 +13,7 @@ import {
   PATTERN_TEMPLATES,
   patternPrompts,
   scorePrompts,
+  SKIRT_OR_SHORTS,
   softmax,
   TYPE_TEMPLATES,
   typePrompts,
@@ -197,5 +198,48 @@ describe('mergeAnalysis：服でないもの', () => {
     expect(r.category).toBe('tops');
     expect(r.subType).toBe('ニット');
     expect(r.confidence).toBeCloseTo(0.7);
+  });
+});
+
+describe('まちがえやすい種類と柄', () => {
+  const shoe = LABELS.find((l) => l.category === 'shoes')!;
+  const shirt = LABELS.find((l) => l.subType === 'シャツ')!;
+  const merge = (label: typeof shoe, score: number, multiColor = false) =>
+    mergeAnalysis(
+      {
+        types: [{ label, score: 0.9 }],
+        patterns: [
+          { pattern: 'stripe', score },
+          { pattern: 'solid', score: 0.3 },
+        ],
+        cut: {},
+      },
+      {
+        colors: [{ name: 'white', hex: '#fff', rgb: [255, 255, 255], lab: [100, 0, 0], share: 1 }],
+        multiColor,
+      },
+    ).pattern;
+  it('靴は、はっきり柄のときだけ柄にする（底やひもの色ちがいを柄にしない）', () => {
+    expect(merge(shirt, 0.5)).toBe('stripe');
+    expect(merge(shoe, 0.5)).toBe('solid');
+    expect(merge(shoe, 0.2, true)).toBe('solid');
+    expect(merge(shoe, 0.95)).toBe('stripe');
+  });
+  it('スカートとショートパンツは、見分け用の言い方で決め直す', () => {
+    const banks = {
+      types: bankFromJson(json, 'types', typePrompts(), TYPE_TEMPLATES, DEFAULT_LOCAL_MODEL)!,
+      patterns: bankFromJson(
+        json,
+        'patterns',
+        patternPrompts(),
+        PATTERN_TEMPLATES,
+        DEFAULT_LOCAL_MODEL,
+      )!,
+      cuts: bankFromJson(json, 'cuts', cutPrompts(), TYPE_TEMPLATES, DEFAULT_LOCAL_MODEL)!,
+    };
+    const like = (p: string) => banks.cuts.vectors[banks.cuts.prompts.indexOf(p)];
+    for (const p of SKIRT_OR_SHORTS.skirt)
+      expect(classifyEmbedding(like(p), banks).types[0].label.subType, p).toBe('スカート');
+    expect(classifyEmbedding(like('shorts'), banks).types[0].label.subType).toBe('ショートパンツ');
   });
 });

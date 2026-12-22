@@ -117,25 +117,33 @@ export function ShopScreen({
             <input
               className="text"
               value={preferenceInput}
-              placeholder="好み（任意）例：きれいめ、楽な服"
+              placeholder="好み（任意）例：スカート、赤、きれいめ"
               onChange={(e) => setPreferenceInput(e.target.value)}
               maxLength={300}
             />
-            <label className="field">
-              予算（円・任意）
-              <input
-                className="text short"
-                type="number"
-                inputMode="numeric"
-                value={budgetInput}
-                onChange={(e) => setBudgetInput(e.target.value)}
-              />
-            </label>
+            {/* 端末内AIは商品の値段を知らないので、予算は聞かない */}
+            {ai.id === 'claude' && (
+              <label className="field">
+                予算（円・任意）
+                <input
+                  className="text short"
+                  type="number"
+                  inputMode="numeric"
+                  value={budgetInput}
+                  onChange={(e) => setBudgetInput(e.target.value)}
+                />
+              </label>
+            )}
             <button className="btn" type="submit" title="反映">
               <Check {...ICON} />
               <BtnText text="反映" />
             </button>
           </form>
+          {ai.id === 'local' && (
+            <p className="hint">
+              端末内AIは、服の種類・色・「きれいめ」「楽」などの言葉を拾って選びます。値段は分からないので、公式サイトで確かめてください。
+            </p>
+          )}
         </div>
       </details>
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suggestPurchasesLocal } from '../src/ai/local/purchases';
+import { readWish, suggestPurchasesLocal } from '../src/ai/local/purchases';
 import { outfitGainLabel } from '../src/shop/labels';
 import { g } from './fixtures';
 
@@ -48,5 +48,33 @@ describe('outfitGainLabel', () => {
   it('増えるコーデの数を「+14通り」と出し、100以上はまるめる', () => {
     expect(outfitGainLabel(14)).toBe('+14通り');
     expect(outfitGainLabel(591)).toBe('+100通り以上');
+  });
+});
+
+describe('好みの言葉', () => {
+  it('種類・色・避けたい色・雰囲気を拾う', () => {
+    const w = readWish('きれいめのスカート、赤。黒は苦手');
+    expect([...w.types]).toEqual(['スカート']);
+    expect([...w.colors]).toEqual(['red']);
+    expect([...w.avoid]).toEqual(['black']);
+    expect(w.formality).toContain('smart');
+  });
+  it('「Tシャツ」を「シャツ」と取りちがえず、別の呼び方も分かる', () => {
+    expect([...readWish('Tシャツ').types]).toEqual(['Tシャツ']);
+    expect([...readWish('ジーンズ').types]).toEqual(['デニム']);
+  });
+  it('書いた種類・色を先に出し、苦手な色は出さない', () => {
+    const top = (preference: string) =>
+      suggestPurchasesLocal(closet, { avoidColors: [], preference }, []);
+    expect(top('赤いスカート')[0]).toMatchObject({ subType: 'スカート', color: 'red' });
+    expect(top('パーカー')[0].subType).toBe('パーカー');
+    expect(top('黒は苦手').some((s) => s.color === 'black')).toBe(false);
+  });
+  it('スカートなどは、好み・手持ち・レディースの選択のどれかがあるときだけ出す', () => {
+    const womens = /スカート|ブラウス|ワンピース/;
+    const names = (fit?: 'mens' | 'womens') =>
+      suggestPurchasesLocal(closet, { avoidColors: [] }, [], { fit }).map((s) => s.subType);
+    expect(names('mens').some((n) => womens.test(n))).toBe(false);
+    expect(names('womens').some((n) => womens.test(n))).toBe(true);
   });
 });

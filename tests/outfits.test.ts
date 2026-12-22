@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCombos, suggestOutfitsLocal } from '../src/ai/local/outfits';
+import { buildCombos, stylingTips, suggestOutfitsLocal } from '../src/ai/local/outfits';
 import { outfitKey } from '../src/domain/types';
 import { g } from './fixtures';
 
@@ -192,5 +192,95 @@ describe('suggestOutfitsLocal', () => {
     expect(suggestOutfitsLocal([closet[0]], { mustInclude: [], purpose: 'everyday' }, [])).toEqual(
       [],
     );
+  });
+});
+
+describe('着こなしの説明', () => {
+  const shirt = g({ category: 'tops', color: 'white', subType: 'シャツ', formality: 'smart' });
+  const slacks = g({
+    category: 'bottoms',
+    color: 'black',
+    subType: 'スラックス',
+    formality: 'smart',
+  });
+  const vest = g({ category: 'outer', color: 'black', subType: 'ダウンベスト' });
+  const sneakers = g({ category: 'shoes', color: 'white', subType: 'スニーカー' });
+  const denim = (subType: string, length?: 'short') =>
+    g({ category: 'bottoms', color: 'blue', subType, length });
+
+  it('袖のない上着には「アウターの袖をまくる」と言わない', () => {
+    expect(stylingTips([shirt, slacks, vest]).join()).not.toContain('アウターの袖');
+  });
+  it('寒い日と式では、袖をまくらない', () => {
+    expect(stylingTips([shirt, slacks]).join()).toContain('まくる');
+    expect(stylingTips([shirt, slacks], { temperatureC: 5 }).join()).not.toContain('まくる');
+    expect(stylingTips([shirt, slacks], { purpose: 'formal' }).join()).not.toContain('まくる');
+  });
+  it('デニムの裾の話は、長い丈のときだけ', () => {
+    expect(stylingTips([shirt, denim('デニム'), sneakers]).join()).toContain('デニムの裾');
+    for (const b of [denim('デニム', 'short'), denim('デニムスカート')])
+      expect(stylingTips([shirt, b, sneakers]).join()).not.toContain('デニムの裾');
+  });
+  it('トップスの裾の助言は1つだけ', () => {
+    for (const heightCm of [150, 160, 172, 188])
+      for (const weightKg of [45, 65, 95])
+        for (const o of suggestOutfitsLocal(
+          closet,
+          { mustInclude: ['b1'], purpose: 'everyday', temperatureC: 22 },
+          [],
+          { heightCm, weightKg, fit: 'mens' },
+        )) {
+          const text = JSON.stringify(o);
+          const hits = text.match(/裾は前だけ入れる|裾を前だけ入れて|は外に出して/g) ?? [];
+          expect(hits.length, `${heightCm}cm ${weightKg}kg`).toBeLessThanOrEqual(1);
+        }
+  });
+});
+
+describe('目的と使いたい服', () => {
+  it('式では、カジュアルな服がいちばん少ない組み合わせだけを出す', () => {
+    const wardrobe = [
+      g({ id: 'tee', category: 'tops', color: 'white', subType: 'Tシャツ' }),
+      g({ id: 'shirt', category: 'tops', color: 'white', subType: 'シャツ', formality: 'smart' }),
+      g({ id: 'jeans', category: 'bottoms', color: 'blue', subType: 'デニム' }),
+      g({
+        id: 'slacks',
+        category: 'bottoms',
+        color: 'black',
+        subType: 'スラックス',
+        formality: 'smart',
+      }),
+    ];
+    const res = suggestOutfitsLocal(wardrobe, { mustInclude: [], purpose: 'formal' }, []);
+    expect(res.map((o) => [...o.garmentIds].sort())).toEqual([['shirt', 'slacks']]);
+  });
+  it('暑い日でも、使いたい服に選んだ上着は着せる', () => {
+    const res = suggestOutfitsLocal(
+      closet,
+      { mustInclude: ['o1'], purpose: 'everyday', temperatureC: 30 },
+      [],
+    );
+    expect(res.length).toBeGreaterThan(0);
+    for (const o of res) expect(o.garmentIds).toContain('o1');
+  });
+  it('150着あっても、すぐに3案を出す', () => {
+    const colors = ['white', 'black', 'navy', 'gray', 'beige'] as const;
+    const make = (n: number, category: 'tops' | 'bottoms' | 'outer' | 'shoes', subType: string) =>
+      Array.from({ length: n }, (_, i) => g({ category, subType, color: colors[i % 5] }));
+    const many = [
+      ...make(60, 'tops', 'シャツ'),
+      ...make(40, 'bottoms', 'スラックス'),
+      ...make(25, 'outer', 'ジャケット'),
+      ...make(25, 'shoes', '革靴'),
+    ];
+    const t = performance.now();
+    const res = suggestOutfitsLocal(
+      many,
+      { mustInclude: [], purpose: 'everyday', temperatureC: 15 },
+      [],
+    );
+    expect(res).toHaveLength(3);
+    // 直す前は 10 秒以上。遅い計算機でも余裕のある上限にする
+    expect(performance.now() - t).toBeLessThan(3000);
   });
 });

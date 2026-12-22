@@ -112,3 +112,14 @@ describe('服の詳細の着た記録', () => {
     expect(wearSummaryLine('x', [], now)).toBe('まだ記録なし');
   });
 });
+
+describe('最近の記録', () => {
+  it('1週間より前の記録は「最近」に入れない（月をまたいでも）', () => {
+    const wears = ['2026-10-20', '2026-10-26', '2026-10-25'].map((day) => ({
+      day,
+      garmentIds: ['a'],
+      at: 0,
+    }));
+    expect(recentWears(wears, '2026-11-02').map((w) => w.day)).toEqual(['2026-10-26']);
+  });
+});
