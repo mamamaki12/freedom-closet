@@ -612,7 +612,11 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   if (inp.outside) {
     const need = cols.map((c) => {
       let s = 1;
-      for (const p of c.pts) {
+      // 断面の点のあいだも調べる（中のフードが、点と点のあいだから突き出ないように）
+      const between = c.pts.flatMap((p, k) =>
+        k ? [0.33, 0.67].map((t) => add(c.pts[k - 1], sub(p, c.pts[k - 1]), t)) : [],
+      );
+      for (const p of [...c.pts, ...between]) {
         const o = inp.outside!(p[0], p[1], p[2]);
         const r = Math.hypot(p[0], p[2] - inp.cz);
         if (o > 0 && r > 1e-5) s = Math.max(s, (o + 0.0025) / r);
@@ -667,6 +671,13 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       });
     }
   }
+  // 中のえりやフードを避けて外へ広げた分、えりの下のはしが服から浮くので、服の面に下ろし直す
+  if (kind === 'stand' && inp.outside)
+    for (const c of cols) {
+      const e = c.pts.length - 1;
+      c.pts[e - 1] = surf(c.pts[e - 1], 0.0035).p;
+      c.pts[e] = surf(c.pts[e], -0.0005).p;
+    }
   // 1周するえりは、はじめの断面を終わりにもう一度置く（模様の座標が 1 周ぶん進んだところで閉じる）
   if (!open) cols.push({ pts: cols[0].pts, s: rim.total });
   const K = cols[0].pts.length;
