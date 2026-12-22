@@ -1236,7 +1236,7 @@ const NECKLINE: Record<
     default: { drop: 0.008, open: 0 },
     plain: { drop: 0.012, open: 0.003 },
     v: { drop: 0.055, open: 0, v: true },
-    collar: { drop: -0.004, open: -0.006, back: 0.016 },
+    collar: { drop: -0.004, open: -0.003, back: 0.01 },
     stand: { drop: -0.006, open: -0.008, back: 0.014 },
     hood: { drop: 0.01, open: 0 },
     'hood-in': { drop: 0.01, open: 0 },

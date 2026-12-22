@@ -398,8 +398,8 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
    * 同じ高さだけ立てると、そこが角のようにとがる。前から後ろへなだらかに上がる線にそろえる
    */
   const [frontY, backY] = [rim.p[0][1], rim.p[M >> 1][1]];
-  const evenTop = (f: Frame, hs: number) =>
-    clamp(lerp(frontY, backY, (1 - front(f)) / 2) + hs - f.P[1], hs * 0.45, hs * 1.5);
+  const evenLine = (f: Frame, hs: number) => lerp(frontY, backY, (1 - front(f)) / 2) + hs - f.P[1];
+  const evenTop = (f: Frame, hs: number) => clamp(evenLine(f, hs), hs * 0.45, hs * 1.5);
   const puff = inp.puffy ? 1.6 : 1;
 
   /** 断面（内側から外側へ）。ψ ごとに */
@@ -428,12 +428,21 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       // シャツのえり：台えり（首に沿って立つ）と羽（折り返して台えりをおおい、肩にのる）。
       // 前の端はとがって胸の上に下がる（えり先）
       gap = 0.0004;
+      const back = (f: Frame) => (1 - front(f)) / 2;
+      const base = (f: Frame) => lerp(frontY, backY, back(f)) + 0.0155;
+      // 首の横のふちが高くて、そこだけ盛り上がらないように、後ろへ行くほど線を上げる（本物のえりも後ろがいちばん高い）
+      const rise = clamp(
+        Math.max(...frames.map((f) => (f.P[1] + 0.007 - base(f)) / Math.max(0.3, back(f)))),
+        0,
+        0.016,
+      );
       section = (f) => {
         const fr = front(f);
         const tip = smooth((0.075 - f.sFront) / 0.06); // えり先に近いほど 1
         const hs = lerp(0.0165, 0.013, smooth((fr + 0.2) / 1.2));
         const L = lerp(0.009, 0.012, smooth((fr + 1) / 1.3)) + 0.026 * tip;
-        const S = standTop(f, evenTop(f, hs), 0.004, 0.35, 0.5);
+        const hh = clamp(evenLine(f, hs) + rise * back(f), 0.0065, 0.028);
+        const S = standTop(f, hh, 0.004, 0.35, lerp(0.5, 0.85, back(f)));
         const U = unit(sub(S, f.P));
         const F = add(add(S, f.R, 0.0022), Y, 0.0014);
         // えり先は、前のまん中から外へ開く
@@ -443,10 +452,10 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
           surf(add(add(f.P, f.D, d), side, open), h).p;
         return [
           onCloth(f, 0.002, -0.0006),
-          add(f.P, U, hs * 0.5),
+          add(f.P, U, hh * 0.5),
           S,
           F,
-          add(add(add(f.P, U, hs * 0.55), f.R, 0.0045), side, spread * 0.25),
+          add(add(add(f.P, U, hh * 0.55), f.R, 0.0045), side, spread * 0.25),
           // 羽は、開いた先の服の面にのせる（面からの浮きが足りないと、服にもぐってえりの形が見えない）
           leaf(0.0015, spread * 0.45, 0.0052),
           leaf(L * 0.55, spread * 0.75, 0.005),
@@ -642,18 +651,22 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
     cols.unshift(edge(cols[0]));
     cols.push(edge(cols[cols.length - 1]));
   }
-  // 立ちえりは、断面ごとの小さなずれが縦のひだに見えるので、まわりの向きにならす（ふちの根もとは動かさない）
-  if (kind === 'stand')
-    for (let pass = 0; pass < 60; pass++) {
+  // 断面ごとの小さなずれが縦のひだやぎざぎざに見えるので、まわりの向きにならす（ふちの根もとは動かさない）。
+  // シャツのえりは前が切れているので、前のはしの断面と、服にのっている羽の先は動かさない
+  if (kind === 'stand' || kind === 'collar') {
+    const n = cols.length;
+    for (let pass = 0; pass < (open ? 25 : 60); pass++) {
       const p0 = cols.map((c) => c.pts);
       cols.forEach((c, j) => {
-        const a = p0[(j + 1) % p0.length];
-        const b = p0[(j + p0.length - 1) % p0.length];
+        if (open && (j < 3 || j > n - 4)) return;
+        const a = p0[(j + 1) % n];
+        const b = p0[(j + n - 1) % n];
         c.pts = c.pts.map((p, k) =>
-          k === 0 ? p : add(add(p, sub(a[k], p), 0.25), sub(b[k], p), 0.25),
+          k === 0 || (open && k > 5) ? p : add(add(p, sub(a[k], p), 0.25), sub(b[k], p), 0.25),
         );
       });
     }
+  }
   // 1周するえりは、はじめの断面を終わりにもう一度置く（模様の座標が 1 周ぶん進んだところで閉じる）
   if (!open) cols.push({ pts: cols[0].pts, s: rim.total });
   const K = cols[0].pts.length;

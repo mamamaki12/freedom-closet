@@ -464,13 +464,22 @@ describe('服の切り出し', () => {
       let clothTop = -Infinity;
       for (let i = 1; i < body.length; i += 3) clothTop = Math.max(clothTop, body[i]);
       height[neck] = top - clothTop;
+      if (neck !== 'collar') continue;
+      // シャツのえりの上のふちは、前から後ろへ上がる。首の横（肩の上）だけが角のように盛り上がらない
+      const at = [-Infinity, -Infinity, -Infinity]; // 前・横・後ろ
+      for (let i = 0; i < pos.length; i += 3) {
+        const c = Math.cos(Math.atan2(pos[i], pos[i + 2] - m.neckCz));
+        const k = c > 0.8 ? 0 : c < -0.8 ? 2 : Math.abs(c) < 0.3 ? 1 : -1;
+        if (k >= 0) at[k] = Math.max(at[k], pos[i + 1]);
+      }
+      expect(at[1]).toBeGreaterThan(at[0]);
+      expect(at[2]).toBeGreaterThan(at[1]);
     }
     // リブやふちの折り返しは低く、シャツのえり・立ちえり・フードは首に沿って立つ
     expect(height.crew).toBeLessThan(0.006);
     expect(height.plain).toBeLessThan(0.004);
-    // シャツのえりは、首の横（肩の上のいちばん高いところ）では低くする。同じ高さだけ立てると、角のようにとがる
     expect(height.collar).toBeGreaterThan(0.006);
-    expect(height.collar).toBeLessThan(0.012);
+    expect(height.collar).toBeLessThan(0.024);
     expect(height.stand).toBeGreaterThan(0.01);
     expect(height.hood).toBeGreaterThan(0.015);
   }, 60000);
