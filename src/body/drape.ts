@@ -200,12 +200,14 @@ export interface DrapeOpts {
   centerCrease?: boolean;
   /** すそのリブ（ニット・スウェットのトップス） */
   hemRib?: boolean;
+  /** 下に着た服の上にかぶさるすそ（すぼめない） */
+  hemOver?: boolean;
   /** 袖口のリブ */
   cuffRib?: boolean;
   /** 袖のしわの外への量の上限（上に重ねるアウターの袖から、中の服の袖が出ないように） */
   armCap?: number;
-  /** 上下2枚に分かれる服（コート・ワンピース）の継ぎ目の高さ。継ぎ目のところではしわを 0 にして、2枚の面をそろえる */
-  seamY?: number;
+  /** 上半身の服の、腰から下に続く布（コート・ワンピースなど）：始まる高さと広がり具合。下へ広がるひだを足す */
+  tail?: { from: number; flare: number };
   /**
    * 動かしたときの揺れ（sway.ts）の重み。top から服全体のすそ hem に向かって大きくなる。
    * twist は胴のまわりのひねれと広がり（スカート・コート・ワンピース・トップスの胴）、
@@ -454,13 +456,14 @@ function foldField(o: DrapeOpts): {
 
   // ---- スカート（コート・ワンピースの下）：下へ広がるひだ ----
   const flutes: Hang[] = [];
-  if (o.kind === 'skirt' && !o.pleats) {
-    const flare = o.flare ?? 0.05;
+  if ((o.kind === 'skirt' && !o.pleats) || o.tail) {
+    const flare = o.tail?.flare ?? o.flare ?? 0.05;
     const n = Math.round(lerp(14, 8, stiff) * lerp(0.8, 1.15, clamp(flare / 0.08, 0, 1)));
     for (let i = 0; i < n; i++)
       flutes.push({
         a: ((i + R(-0.35, 0.35)) / n) * TAU - Math.PI,
-        y0: m.hipY - R(0, 0.08),
+        // 上半身から続く布では、腰でひだがそろって始まって段に見えないよう、下寄りにばらす
+        y0: (o.tail ? o.tail.from - 0.03 : m.hipY) - R(0, 0.08),
         grow: R(0.18, 0.32),
         w: lerp(0.008, 0.014, stiff),
         spread: 0.04 + flare * 0.35,
@@ -488,14 +491,14 @@ function foldField(o: DrapeOpts): {
           const r = Math.hypot(x, z - cz);
           let t = 0;
           for (const h of torso) t += hangValue(h, ang, y, r, stiff);
-          // すそに近いほど少し深く。下に続く服は、継ぎ目に向かって 0 に（下の面と段にならないように）
-          if (o.seamY !== undefined) t *= smooth((y - o.seamY - 0.005) / 0.05);
-          else t *= 1 + 0.4 * smooth((o.hemY + 0.06 - y) / 0.06);
+          // すそに近いほど少し深く
+          t *= 1 + 0.4 * smooth((o.hemY + 0.06 - y) / 0.06);
+          if (o.tail) for (const h of flutes) t += hangValue(h, ang, y, r, stiff);
           if (o.quilt) t = t * 0.35 + quilt(y - o.hemY, 0.047) * A * 0.6;
           if (o.hemRib) {
             const band = smooth((o.hemY + ribH - y) / 0.004);
             const blouse = Math.exp(-(((y - (o.hemY + ribH + 0.012)) / 0.012) ** 2));
-            t = t * (1 - band * 0.85) + blouse * A * 0.45 - band * ribPull;
+            t = t * (1 - band * 0.85) + blouse * A * 0.45 - (o.hemOver ? 0 : band * ribPull);
             rib = Math.max(rib, band * (1 - wa));
           }
           d += t * (1 - wa);
@@ -548,8 +551,6 @@ function foldField(o: DrapeOpts): {
           // ひだの間が少し開いて、すそが波打つ
           for (const h of flutes) t += hangValue(h, ang, y, r, stiff) * 0.3;
         } else for (const h of flutes) t += hangValue(h, ang, y, r, stiff);
-        if (o.quilt) t = t * 0.35 + quilt(y - o.hemY, 0.047) * A * 0.6;
-        if (o.seamY !== undefined) t *= smooth((o.seamY - 0.005 - y) / 0.04);
         d += t;
       }
       return { d, rib };
@@ -576,7 +577,7 @@ export function drape(
   o: DrapeOpts,
   opts: {
     levels?: number;
-    /** 厚みを付けないふちの輪（中心の位置で決める。えりを付ける首の輪、上下2枚に分かれる服の継ぎ目） */
+    /** 厚みを付けないふちの輪（中心の位置で決める。えりを付ける首の輪、上下2枚に分かれる服のつなぎ目） */
     skipHem?: (cx: number, cy: number) => boolean;
   } = {},
 ): ClothMesh {

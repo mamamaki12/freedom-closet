@@ -217,6 +217,8 @@ export interface BaseOptions {
   passes?: number;
   /** 明るさ（対数）が地からこれだけ離れたところまでを、シワ・影として地の色へ寄せる目安 */
   lumTol?: number;
+  /** 地より暗いところの lumTol（省略は lumTol と同じ）。折り目・縫い目の影は、ロゴより暗さの差が小さい */
+  darkTol?: number;
   /** 色みがこれだけ離れたところまでを、シワ・ハイライトとして地の色へ寄せる目安 */
   chromaTol?: number;
 }
@@ -254,6 +256,7 @@ function pullOnce(
   if (strength <= 0) return;
   const f = opts.scale ?? 4;
   const tY = opts.lumTol ?? 0.9;
+  const tD = opts.darkTol ?? tY;
   const tC = opts.chromaTol ?? 0.15;
   const sw = Math.max(2, Math.ceil(w / f));
   const sh = Math.max(2, Math.ceil(h / f));
@@ -308,7 +311,7 @@ function pullOnce(
   const gB = new Float32Array(n);
   for (let o = 0; o < n; o++) {
     if (!ok[o]) continue;
-    const dy = (Y[o] - Y0) / tY;
+    const dy = (Y[o] - Y0) / (Y[o] < Y0 ? tD : tY);
     const ca = Ca[o] - A0;
     const cb = Cb[o] - B0;
     const dc = Math.sqrt(ca * ca + cb * cb) / tC;

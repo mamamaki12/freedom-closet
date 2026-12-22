@@ -1015,6 +1015,123 @@ export function pushPullFill(px: Uint8ClampedArray, w: number, h: number): void 
 export type PhotoKind = 'upper' | 'lower' | 'shoes';
 
 /** 写真のどこを何に使うかの計画（すべて縮めた写真の画素で） */
+/**
+ * 切り抜きに残った背景（床の布など）を、色で見分けて服から外す。返すのは外したあとの mask（もとは変えない）。
+ *   - ふちから DEEP 画素までの、背景とつながったところ（すその下の影・ふちのにじみ）
+ *   - 服に囲まれた小さなかたまり（袖と胴のすき間・脚のあいだ）。柄のある服や、胸の真ん中では、白い柄やロゴを消さないように外さない
+ * 背景の色は、その場所の近くの背景から取る。影になった背景も背景とみなす（明るさだけを暗くした色とも比べる）
+ */
+export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uint8Array {
+  const { width: w, height: h, data } = img;
+  const DEEP = 6;
+  const n = w * h;
+  const near = dilate(mask, w, h, 2);
+  // 背景の色を、まわりへぼかして広げたもの
+  const R = Math.round(Math.max(w, h) * 0.12);
+  const blur = (v: (i: number) => number) => {
+    const a = new Float32Array(n);
+    for (let i = 0; i < n; i++) if (!near[i]) a[i] = v(i);
+    return boxBlur(boxBlur(a, w, h, R), w, h, R);
+  };
+  const cnt = blur(() => 1);
+  const bg = [0, 1, 2].map((c) => blur((i) => data[i * 4 + c]));
+  // 服の色：無地はふちから離れたところの中央値、柄のある服は地の色のどれか
+  const core = erode(mask, w, h, 4);
+  const box = maskBox(mask, w, h);
+  let cloth: number[][] = [];
+  if (solid) {
+    const v: number[][] = [[], [], []];
+    for (let i = 0; i < n; i++) if (core[i]) for (let c = 0; c < 3; c++) v[c].push(data[i * 4 + c]);
+    if (v[0].length) cloth = [v.map((a) => a.sort((p, q) => p - q)[a.length >> 1])];
+  } else {
+    const pal = palette(core, img, box);
+    if (pal) cloth = pal.centers.filter((_, c) => pal.main[c]);
+  }
+  if (!cloth.length) return mask;
+  const like = new Uint8Array(n);
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    if (!mask[i]) continue;
+    area++;
+    if (cnt[i] < 1e-3) continue;
+    const px = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+    const b = bg.map((a) => a[i] / cnt[i]);
+    const shade = clamp(
+      (px[0] * b[0] + px[1] * b[1] + px[2] * b[2]) / (b[0] ** 2 + b[1] ** 2 + b[2] ** 2 + 1),
+      0.3,
+      1.1,
+    );
+    const toBg = Math.hypot(...px.map((v, c) => v - b[c] * shade));
+    const toCloth = Math.min(...cloth.map((q) => Math.hypot(...px.map((v, c) => v - q[c]))));
+    // 2: 背景、1: 服と背景が混ざった画素（細いすき間・ふち）
+    if (toCloth > 40 && toBg < toCloth * 0.6) like[i] = 2;
+    else if (toCloth > 18 && toBg < toCloth * 3) like[i] = 1;
+  }
+  const out = Uint8Array.from(mask);
+  // ふちから内へ、背景に似た画素をたどる
+  let ring: number[] = [];
+  const seen = new Uint8Array(n);
+  const around = (i: number, f: (j: number) => void) => {
+    const x = i % w;
+    const y = (i - x) / w;
+    for (const [dx, dy] of NB) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < w && ny < h) f(ny * w + nx);
+    }
+  };
+  for (let i = 0; i < n; i++) if (!mask[i]) ring.push(i);
+  for (let d = 0; d < DEEP && ring.length; d++) {
+    const next: number[] = [];
+    for (const i of ring)
+      around(i, (j) => {
+        if (like[j] < 2 || seen[j]) return;
+        seen[j] = 1;
+        out[j] = 0;
+        next.push(j);
+      });
+    ring = next;
+  }
+  if (!solid) return out;
+  for (let s0 = 0; s0 < n; s0++) {
+    if (like[s0] < 2 || seen[s0]) continue;
+    const part = [s0];
+    seen[s0] = 1;
+    let sumX = 0;
+    let sumY = 0;
+    let open = false; // 外した背景や、切り抜きの外につながっているか
+    for (let q = 0; q < part.length; q++) {
+      sumX += part[q] % w;
+      sumY += Math.floor(part[q] / w);
+      around(part[q], (j) => {
+        if (!out[j]) open = true;
+        if (like[j] < 2 || seen[j]) return;
+        seen[j] = 1;
+        part.push(j);
+      });
+    }
+    // 胸やおなかの真ん中にぽつんとあるものは、ロゴや文字とみなして残す（えりぐりの中は背景）
+    const u = (sumX / part.length - box[0]) / (box[1] - box[0]);
+    const v = (sumY / part.length - box[2]) / (box[3] - box[2]);
+    const logo = !open && Math.abs(u - 0.5) < 0.2 && v > 0.12;
+    if (part.length < area * 0.02 && !logo) for (const i of part) out[i] = 0;
+  }
+  // 外したところに続く、背景が混ざった細い筋も外す（すき間の先が、服の上の白い線に見えないように）
+  ring = [];
+  for (let i = 0; i < n; i++) if (mask[i] && !out[i]) ring.push(i);
+  for (let d = 0; d < DEEP * 2 && ring.length; d++) {
+    const next: number[] = [];
+    for (const i of ring)
+      around(i, (j) => {
+        if (!like[j] || !out[j]) return;
+        out[j] = 0;
+        next.push(j);
+      });
+    ring = next;
+  }
+  return out;
+}
+
 export interface SwatchPlan {
   /** 服の範囲 [x0, x1, y0, y1] */
   box: Box;

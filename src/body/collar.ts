@@ -241,18 +241,30 @@ function neckRadius(body: Float32Array, use: (i: number) => boolean, cz: number)
     const a = Math.floor((psi / (2 * Math.PI)) * A) % A;
     r[b * A + a] = Math.max(r[b * A + a], Math.hypot(x, dz));
   }
-  return (psi: number, y: number) => {
-    const b = clamp(Math.floor((y - Y0) / DY), 0, B - 1);
-    const p = ((psi % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    const a = Math.floor((p / (2 * Math.PI)) * A) % A;
-    let m = 0;
+  // まわり3マスの最大（体に刺さらないように）をとってから、ならす（えりの上のふちがぎざぎざにならないように）
+  const near = (t: Float32Array, a: number, b: number, f: (v: number[]) => number) => {
+    const v: number[] = [];
     for (const db of [-1, 0, 1])
-      for (const da of [-1, 0, 1]) {
-        const bb = b + db;
-        if (bb < 0 || bb >= B) continue;
-        m = Math.max(m, r[bb * A + ((a + da + A) % A)]);
-      }
-    return m;
+      for (const da of [-1, 0, 1])
+        if (b + db >= 0 && b + db < B) v.push(t[(b + db) * A + ((a + da + A) % A)]);
+    return f(v);
+  };
+  const each = (t: Float32Array, f: (v: number[]) => number) =>
+    t.map((_, k) => near(t, k % A, Math.floor(k / A), f));
+  let tab = each(r, (v) => Math.max(...v));
+  for (let pass = 0; pass < 2; pass++)
+    tab = each(tab, (v) => v.reduce((x, y) => x + y, 0) / v.length);
+  return (psi: number, y: number) => {
+    const fb = clamp((y - Y0) / DY - 0.5, 0, B - 1.001);
+    const fa = (((psi / (2 * Math.PI)) % 1) + 1) * A - 0.5;
+    const b = Math.floor(fb);
+    const a = Math.floor(fa);
+    const at = (bb: number, aa: number) => tab[bb * A + (aa % A)];
+    return lerp(
+      lerp(at(b, a), at(b, a + 1), fa - a),
+      lerp(at(b + 1, a), at(b + 1, a + 1), fa - a),
+      fb - b,
+    );
   };
 }
 
@@ -311,11 +323,15 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   /** 服の面の上の点（ふちから服の中へ d、面から h 浮かせる） */
   const onCloth = (f: Frame, d: number, h: number): V3 =>
     d <= 0.0005 ? add(add(f.P, f.D, d), f.N, h) : surf(add(f.P, f.D, d), h).p;
-  /** ふちから首に沿って立ち上がる向きと、立ち上がった先（高さ h、首から gap 離す） */
-  const standTop = (f: Frame, h: number, gap: number, lean: number): V3 => {
+  /**
+   * ふちから首に沿って立ち上がる向きと、立ち上がった先（高さ h、首から gap 離す）。
+   * hug は、首のほうへ寄せる割合（0 ならほぼまっすぐ立つ。ふちが首から遠い肩の上で、えりがとがって立たないように）
+   */
+  const standTop = (f: Frame, h: number, gap: number, lean: number, hug = 0): V3 => {
     const r0 = Math.hypot(f.P[0], f.P[2] - inp.cz);
     const y = f.P[1] + h;
-    const r = Math.max(r0 - h * lean, neckR(f.psi, y) + gap);
+    const near = neckR(f.psi, y) + gap;
+    const r = Math.max(lerp(r0 - h * lean, near, hug), near);
     return [f.R[0] * r, y, inp.cz + f.R[2] * r];
   };
   const front = (f: Frame) => Math.cos(f.psi); // 前 1、横 0、後ろ -1
@@ -387,7 +403,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
         // 後ろ・横のえり
         const hs = lerp(0.018, 0.015, smooth((fr + 0.2) / 1.2));
         const L = lerp(0.016, 0.019, smooth((fr + 1) / 1.3));
-        const S = standTop(f, hs, 0.003, 0.3);
+        const S = standTop(f, hs, 0.008, 0.3, 0.6);
         const U = unit(sub(S, f.P));
         const collar: V3[] = [
           onCloth(f, 0.002, -0.0006),
@@ -424,9 +440,13 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       // 立ちえり：首に沿って立ち、上のふちは丸く厚い
       const h = inp.puffy ? 0.03 : 0.022;
       const t = 0.0045 * puff;
+      // 上のふちは、前から後ろへなだらかに上がる1本の線にそろえる
+      // （ふちの高さに合わせて立てると、肩の上で持ち上がって、つばさのようにとがる）
+      const yb = rim.p[M >> 1][1] + h;
+      const yf = Math.max(rim.p[0][1] + h * 0.85, yb - 0.014);
       section = (f) => {
-        const hh = h * lerp(1, 0.85, smooth((front(f) + 0.2) / 1.2));
-        const S = standTop(f, hh, 0.004, 0.25);
+        const hh = clamp(lerp(yf, yb, (1 - front(f)) / 2) - f.P[1], h * 0.45, h * 1.6);
+        const S = standTop(f, hh, 0.01, 0.25, 0.6);
         const U = unit(sub(S, f.P));
         return [
           onCloth(f, 0.002, -0.0006),

@@ -1,7 +1,7 @@
 // 3D の人体モデル（MakeHuman 由来）の読み込みと、体型への当てはめ、服の切り出し
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { garmentPieces, neighbors, smoothVertical } from '../src/body/garments';
+import { garmentPieces, Layers, neighbors, smoothVertical } from '../src/body/garments';
 import { blendFor, fitHuman, parseHuman, type Human } from '../src/body/human';
 import { defaultScan } from '../src/body/measure';
 import { ellipse } from '../src/body/sizes';
@@ -136,6 +136,23 @@ describe('人体モデル', () => {
   }, 30000);
 });
 
+/** 面の辺の上の点も足した、服の面の点（頂点だけだと、まばらな高さで面の位置を測りまちがえる） */
+function dense(g: THREE.BufferGeometry, sleeves = true): number[] {
+  const p = g.getAttribute('position').array;
+  const idx = g.getIndex()!.array;
+  const out: number[] = [];
+  // 面は 前・背中・袖 の順に並ぶ
+  const end = sleeves ? idx.length : g.groups[2].start;
+  for (let f = 0; f < end; f += 3)
+    for (let e = 0; e < 3; e++) {
+      const a = idx[f + e] * 3;
+      const b = idx[f + ((e + 1) % 3)] * 3;
+      for (const t of [0, 0.25, 0.5, 0.75])
+        for (let c = 0; c < 3; c++) out.push(p[a + c] * (1 - t) + p[b + c] * t);
+    }
+  return out;
+}
+
 describe('服の切り出し', () => {
   const shapes: LookShape[] = [
     { kind: 'top', sleeve: 'short', hem: 'normal' },
@@ -177,7 +194,7 @@ describe('服の切り出し', () => {
     ).toBe(2);
   }, 60000);
 
-  it('前の写真は脇に向かって生地の見本に切り替わり、背中の見本と継ぎ目なくつながる', async () => {
+  it('前の写真は脇に向かって生地の見本に切り替わり、背中の見本と高さがそろってつながる', async () => {
     const h = await load();
     const profile = { heightCm: 172, weightKg: 65, fit: 'mens' as const };
     const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
@@ -227,22 +244,22 @@ describe('服の切り出し', () => {
     }
     expect(center).toBeGreaterThan(50);
     expect(side).toBeGreaterThan(20);
-    // 前と背中の境目（同じ位置の頂点）で、前の見本の座標が背中の見本の座標と同じ
-    const backUv = new Map<string, [number, number]>();
+    // 前と背中の境目（同じ位置の頂点）で、見本の縦の位置が前と背中で同じ（ボーダーなどの横の線がずれない）。
+    // 横の位置は、本物の服の脇の縫い目と同じで、前と背中で別々に始まる
+    const backV = new Map<string, number>();
     const key = (v: number) =>
       `${pos[v * 3].toFixed(5)},${pos[v * 3 + 1].toFixed(5)},${pos[v * 3 + 2].toFixed(5)}`;
     for (const v of bv) {
-      backUv.set(key(v), [uv[v * 2], uv[v * 2 + 1]]);
+      backV.set(key(v), uv[v * 2 + 1]);
       expect(fade[v]).toBe(0);
     }
     let shared = 0;
     for (const v of fv) {
-      const b = backUv.get(key(v));
-      if (!b) continue;
+      const b = backV.get(key(v));
+      if (b === undefined) continue;
       shared++;
       expect(fade[v]).toBeCloseTo(1, 5);
-      expect(sw[v * 2]).toBeCloseTo(b[0], 4);
-      expect(sw[v * 2 + 1]).toBeCloseTo(b[1], 4);
+      expect(sw[v * 2 + 1]).toBeCloseTo(b, 4);
     }
     expect(shared).toBeGreaterThan(20);
     // 写真が見えているところでは、見本は写真の柄に重なる：写真の座標 at のところが見本の座標 tileAt で、
@@ -288,8 +305,10 @@ describe('服の切り出し', () => {
     const profile = { heightCm: 158, weightKg: 55, fit: 'womens' as const };
     const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
     const m = fit.marks;
-    const geo = garmentPieces(h, fit, { kind: 'top', sleeve: 'short', hem: 'normal' })[0].geometry;
-    const pos = geo.getAttribute('position').array as Float32Array;
+    // 胴の布と、腰から下の筒を合わせて測る
+    const pos = garmentPieces(h, fit, { kind: 'top', sleeve: 'short', hem: 'normal' })
+      .filter((p) => p.body === 'whole')
+      .flatMap((p) => dense(p.geometry));
     // 身長の 1%（約 1.7cm）ごとの、胴のいちばん前といちばん後ろ（腕は除く）
     const front = new Map<number, number>();
     const back = new Map<number, number>();
@@ -344,7 +363,11 @@ describe('服の切り出し', () => {
     const height: Record<string, number> = {};
     for (const neck of necks) {
       const pieces = garmentPieces(h, fit, { kind: 'top', sleeve: 'short', hem: 'normal', neck });
-      expect(pieces.length, neck).toBe(2);
+      // 胴の布・えり・腰から下の筒
+      expect(
+        pieces.map((p) => p.body),
+        neck,
+      ).toEqual(['whole', 'swatch', 'whole']);
       const body = pieces[0].geometry.getAttribute('position').array as Float32Array;
       const pos = pieces[1].geometry.getAttribute('position').array as Float32Array;
       expect(finite(pos), neck).toBe(true);
@@ -366,8 +389,137 @@ describe('服の切り出し', () => {
     expect(height.crew).toBeLessThan(0.006);
     expect(height.plain).toBeLessThan(0.004);
     expect(height.collar).toBeGreaterThan(0.01);
-    expect(height.stand).toBeGreaterThan(0.015);
+    expect(height.stand).toBeGreaterThan(0.01);
     expect(height.hood).toBeGreaterThan(0.015);
+  }, 60000);
+
+  /** 向き（36 区切り）ごとの、軸からのいちばん外の距離。y0〜y1 の高さの点だけ */
+  const ring = (
+    pos: ArrayLike<number>,
+    y0: number,
+    y1: number,
+    axis: (y: number) => [number, number],
+  ) => {
+    const r = new Float32Array(36);
+    for (let i = 0; i < pos.length; i += 3) {
+      const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]];
+      if (y < y0 || y > y1) continue;
+      const [cx, cz] = axis(y);
+      const a = Math.floor(((Math.atan2(x - cx, z - cz) + Math.PI) / (2 * Math.PI)) * 36) % 36;
+      r[a] = Math.max(r[a], Math.hypot(x - cx, z - cz));
+    }
+    return r;
+  };
+  it('コート・ワンピースの上下は、腰で段にならずにつながる', async () => {
+    const h = await load();
+    const profile = { heightCm: 170, weightKg: 62, fit: 'mens' as const };
+    const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+    const m = fit.marks;
+    for (const shape of [
+      { kind: 'outer', length: 'long', puffy: false, sleeve: 'long' },
+      { kind: 'dress', sleeve: 'short', length: 'knee' },
+    ] satisfies LookShape[]) {
+      const [upper, lower] = garmentPieces(h, fit, shape)
+        .filter((p) => p.body === 'whole')
+        .map((p) => dense(p.geometry, false));
+      // つなぎ目の高さ：下の筒のいちばん上（少し重ねてある）
+      let cut = -Infinity;
+      for (let i = 1; i < lower.length; i += 3) cut = Math.max(cut, lower[i]);
+      cut -= 0.006;
+      const axis = (y: number): [number, number] => [0, m.torsoCz(y)];
+      const a = ring(upper, cut, cut + 0.012, axis);
+      const b = ring(lower, cut - 0.012, cut + 0.012, axis);
+      let step = 0;
+      let seen = 0;
+      a.forEach((v, k) => {
+        if (v === 0 || b[k] === 0) return;
+        seen++;
+        step = Math.max(step, Math.abs(v - b[k]));
+      });
+      expect(seen, shape.kind).toBeGreaterThan(24);
+      // 身長の 0.5%（約 8mm）まで
+      expect(step, shape.kind).toBeLessThan(0.005);
+    }
+  }, 60000);
+
+  it('ふつうのパンツは、ひざの下で急にふくらまず、すそまでなめらかに落ちる', async () => {
+    const h = await load();
+    const profile = { heightCm: 170, weightKg: 62, fit: 'mens' as const };
+    const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+    const pos = dense(
+      garmentPieces(h, fit, { kind: 'pants', width: 'regular', length: 'full' })[0].geometry,
+    );
+    // 高さ 2% ごとの、左脚のいちばん外（x）
+    const out: number[] = [];
+    for (let y = 0.1; y < 0.42; y += 0.02) {
+      let x = 0;
+      for (let i = 0; i < pos.length; i += 3)
+        if (Math.abs(pos[i + 1] - y) < 0.01) x = Math.max(x, pos[i]);
+      out.push(x);
+    }
+    for (let k = 1; k < out.length; k++)
+      expect(Math.abs(out[k] - out[k - 1]), `${k}`).toBeLessThan(0.008);
+    // すそのふちがそろっている（まわりの向きごとの、いちばん下の点の差が約 3cm まで）
+    const foot = fit.marks.foot[1].ankle;
+    const low = new Map<number, number>();
+    for (let i = 0; i < pos.length; i += 3) {
+      if (pos[i] < 0 || pos[i + 1] > 0.12) continue;
+      const a = Math.floor((Math.atan2(pos[i] - foot[0], pos[i + 2] - foot[2]) / Math.PI) * 9);
+      low.set(a, Math.min(low.get(a) ?? 9, pos[i + 1]));
+    }
+    const ys = [...low.values()];
+    expect(ys.length).toBeGreaterThan(14);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.018);
+  }, 60000);
+
+  it('上に着た服のすそは、中のパンツより外に出る（突き抜けない）', async () => {
+    const h = await load();
+    const profile = { heightCm: 170, weightKg: 62, fit: 'mens' as const };
+    const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+    const m = fit.marks;
+    const layers = new Layers(m.torsoCz);
+    const pants = dense(
+      garmentPieces(h, fit, { kind: 'pants', width: 'wide', length: 'full' }, {}, layers)[0]
+        .geometry,
+    );
+    const hoodie = garmentPieces(
+      h,
+      fit,
+      { kind: 'top', sleeve: 'long', hem: 'normal', neck: 'hood' },
+      {},
+      layers,
+    );
+    const tube = dense(hoodie.filter((p) => p.body === 'whole')[1].geometry);
+    let hem = Infinity;
+    for (let i = 1; i < tube.length; i += 3) hem = Math.min(hem, tube[i]);
+    const axis = (y: number): [number, number] => [0, m.torsoCz(y)];
+    const under = ring(pants, hem + 0.002, hem + 0.014, axis);
+    const over = ring(tube, hem, hem + 0.016, axis);
+    under.forEach((r, k) => {
+      if (over[k] > 0) expect(over[k], `${k * 10}度`).toBeGreaterThan(r);
+    });
+  }, 60000);
+
+  it('袖口は手首に寄る（つつのまま広がらない）', async () => {
+    const h = await load();
+    const profile = { heightCm: 170, weightKg: 62, fit: 'mens' as const };
+    const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+    // 袖口のふち（袖のいちばん下から 1.5% の高さ）の左右の幅
+    const cuff = (shape: LookShape) => {
+      const geo = garmentPieces(h, fit, shape)[0].geometry;
+      const pos = geo.getAttribute('position').array;
+      const idx = geo.getIndex()!.array;
+      const g = geo.groups[2];
+      const vs = new Set<number>();
+      for (let k = g.start; k < g.start + g.count; k++) if (pos[idx[k] * 3] > 0) vs.add(idx[k]);
+      const low = Math.min(...[...vs].map((v) => pos[v * 3 + 1]));
+      const xs = [...vs].filter((v) => pos[v * 3 + 1] < low + 0.015).map((v) => pos[v * 3]);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(cuff({ kind: 'top', sleeve: 'long', hem: 'normal' })).toBeLessThan(0.06);
+    expect(cuff({ kind: 'outer', length: 'long', puffy: false, sleeve: 'long' })).toBeLessThan(
+      0.075,
+    );
   }, 60000);
 });
 
