@@ -1570,6 +1570,7 @@ function upperPiece(
     body: fit.body,
     bodyUse: (i) => bodyMesh.parts[i * 4 + 1] < 0.5 && bodyMesh.parts[i * 4 + 3] < 0.5,
     tile: ctx.tile,
+    chinY: m.chinY,
     puffy: opts.puffy,
     // 下に着た服のえりより外へ（首の軸から測る。胴の重ね着の表は粗くて、えりには使えない）
     outside: layers && ((x, y, z) => layers.neckOuter(x, y, z, m.neckCz)),

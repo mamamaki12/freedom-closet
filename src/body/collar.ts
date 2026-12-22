@@ -274,6 +274,8 @@ function neckRadius(body: Float32Array, use: (i: number) => boolean, cz: number)
     const a = Math.floor((psi / (2 * Math.PI)) * A) % A;
     r[b * A + a] = Math.max(r[b * A + a], Math.hypot(x, dz));
   }
+  // 頂点のないマス（あごのすぐ下など）は、すぐ下の太さを使う（0 のままだと、えりが首の中に入ってのどが前に出る）
+  for (let k = A; k < A * B; k++) r[k] ||= r[k - A];
   // まわり3マスの最大（体に刺さらないように）をとってから、ならす（えりの上のふちがぎざぎざにならないように）
   const near = (t: Float32Array, a: number, b: number, f: (v: number[]) => number) => {
     const v: number[] = [];
@@ -308,6 +310,8 @@ export interface CollarInput {
   /** 体（首の太さを測る）と、首・胴の頂点か */
   body: Float32Array;
   bodyUse: (i: number) => boolean;
+  /** あごの下の高さ（立ちえりの前は、これより上に出さない） */
+  chinY?: number;
   /** 生地の見本1枚の大きさ [横, 縦] */
   tile: [number, number];
   /** ふくらみ（ダウンなど）のときに厚くする倍率 */
@@ -514,7 +518,8 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       // いちばん足りないところに合わせて、線全体を上げる
       const lift = clamp(Math.max(...frames.map((f) => f.P[1] + h * 0.45 - line(f))), 0, h * 0.7);
       section = (f) => {
-        const hh = clamp(line(f) + lift - f.P[1], h * 0.3, h * 2.6);
+        const chin = (inp.chinY ?? Infinity) - 0.006 + 0.03 * (1 - front(f));
+        const hh = clamp(Math.min(line(f) + lift, chin) - f.P[1], h * 0.3, h * 2.6);
         const S = standTop(f, hh, 0.007, 0.25, 0.85);
         const U = unit(sub(S, f.P));
         return [
@@ -628,11 +633,27 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   if (kind === 'collar') {
     const edge = (c: (typeof cols)[number]) => ({
       ...c,
-      pts: c.pts.map((p, k) => (k >= 5 ? surf(p, 0.0006).p : p)),
+      // 台えりは、前のまん中を少し越えて重ねる（すき間から首が白い線に見えないように）
+      pts: c.pts.map(
+        (p, k): V3 =>
+          k >= 5 ? surf(p, 0.0006).p : [-Math.sign(p[0] || 1) * 0.0012, p[1], p[2] - 0.0003],
+      ),
     });
     cols.unshift(edge(cols[0]));
     cols.push(edge(cols[cols.length - 1]));
   }
+  // 立ちえりは、断面ごとの小さなずれが縦のひだに見えるので、まわりの向きにならす（ふちの根もとは動かさない）
+  if (kind === 'stand')
+    for (let pass = 0; pass < 60; pass++) {
+      const p0 = cols.map((c) => c.pts);
+      cols.forEach((c, j) => {
+        const a = p0[(j + 1) % p0.length];
+        const b = p0[(j + p0.length - 1) % p0.length];
+        c.pts = c.pts.map((p, k) =>
+          k === 0 ? p : add(add(p, sub(a[k], p), 0.25), sub(b[k], p), 0.25),
+        );
+      });
+    }
   // 1周するえりは、はじめの断面を終わりにもう一度置く（模様の座標が 1 周ぶん進んだところで閉じる）
   if (!open) cols.push({ pts: cols[0].pts, s: rim.total });
   const K = cols[0].pts.length;

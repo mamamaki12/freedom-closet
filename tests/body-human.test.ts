@@ -838,3 +838,29 @@ describe('えりの形', () => {
     }
   }, 60000);
 });
+
+it('立ちえりの前は、のどより外にある', async () => {
+  const h = await load();
+  const profile = { heightCm: 172, weightKg: 65, fit: 'mens' as const };
+  const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+  const pieces = garmentPieces(
+    h,
+    fit,
+    { kind: 'top', sleeve: 'long', hem: 'normal', neck: 'stand' },
+    {},
+    undefined,
+    { spec: FABRIC_SPECS.knit, seed: 1 },
+  );
+  // えりは首のまわりだけの、小さな部品
+  const collar = pieces
+    .map((p) => p.geometry.getAttribute('position').array as Float32Array)
+    .find((a) => yRange(a)[0] > 0.75)!;
+  const front = (a: Float32Array, y0: number, y1: number) => {
+    let z = -Infinity;
+    for (let i = 0; i < a.length; i += 3)
+      if (Math.abs(a[i]) < 0.006 && a[i + 1] > y0 && a[i + 1] < y1) z = Math.max(z, a[i + 2]);
+    return z;
+  };
+  const top = Math.min(yRange(collar)[1], fit.marks.chinY - 0.004);
+  expect(front(collar, top - 0.02, 1)).toBeGreaterThan(front(fit.body, top - 0.02, top));
+});
