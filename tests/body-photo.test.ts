@@ -4,6 +4,7 @@ import {
   bodyRange,
   cleanMask,
   dilate,
+  dropBackground,
   erode,
   hangingTags,
   palette,
@@ -53,6 +54,44 @@ describe('切り抜きのならし', () => {
     const clean = cleanMask(withSpeck, w, w, 1);
     expect(clean[25 * w + 25]).toBe(0);
     expect(clean[10 * w + 10]).toBe(1);
+  });
+});
+
+describe('切り抜きに残った背景を外す', () => {
+  const w = 100;
+  const gray: RGB = [200, 200, 205];
+  const navy: RGB = [30, 40, 90];
+  // 袖と胴のすき間（床が見えている）と、すその下の床の影
+  const gap = (x: number, y: number) => x >= 26 && x <= 29 && y >= 20 && y <= 34;
+  const shade = (x: number, y: number) => y >= 87 && y <= 89 && x >= 30 && x <= 69;
+  const mask = maskOf(w, w, tee);
+  const paint =
+    (dot: RGB) =>
+    (x: number, y: number): RGB => {
+      if (!tee(x, y) || gap(x, y)) return gray;
+      if (shade(x, y)) return [130, 130, 133];
+      return Math.hypot(x - 50, y - 50) < 6 ? dot : navy;
+    };
+
+  it('袖と胴のすき間の床と、すその影になった床を外し、服は残す', () => {
+    const out = dropBackground(shot(w, w, paint(navy)), mask, true);
+    expect(out[27 + 28 * w]).toBe(0);
+    expect(out[50 + 88 * w]).toBe(0);
+    expect(out[50 + 50 * w]).toBe(1);
+    expect(count(mask) - count(out)).toBeLessThan(4 * 15 + 3 * 40 + 60);
+    // もとの切り抜きは変えない
+    expect(mask[27 + 28 * w]).toBe(1);
+  });
+
+  it('無地の服でも、胸の真ん中の白いロゴは消さない', () => {
+    const out = dropBackground(shot(w, w, paint(gray)), mask, true);
+    expect(out[50 + 50 * w]).toBe(1);
+    expect(out[27 + 28 * w]).toBe(0);
+  });
+
+  it('柄のある服の、背景に似た色の柄は消さない', () => {
+    const out = dropBackground(shot(w, w, paint(gray)), mask, false);
+    expect(out[50 + 50 * w]).toBe(1);
   });
 });
 

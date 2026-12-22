@@ -217,11 +217,13 @@ const smooth = (t: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** 男女の形だけを混ぜた、ふつうの体格の体格指数（blendFor で太め・細めを混ぜない値） */
+const NORMAL_BMI = 21.5;
+
 /** 性別（メンズ・レディース）と体格指数から、男女・体重の形の混ぜ具合を決める */
-export function blendFor(profile: Profile): Blend {
-  const { bmi } = bodyShape(profile);
-  const f = profile.fit === 'womens' ? 1 : profile.fit === 'mens' ? 0 : 0.5;
-  const w = clamp(0.5 + (bmi - 21.5) * 0.05, 0, 1);
+export function blendFor(bmi: number, fit: Profile['fit']): Blend {
+  const f = fit === 'womens' ? 1 : fit === 'mens' ? 0 : 0.5;
+  const w = clamp(0.5 + (bmi - NORMAL_BMI) * 0.05, 0, 1);
   const heavy = Math.max(0, w * 2 - 1);
   const thin = Math.max(0, 1 - w * 2);
   const avg = 1 - heavy - thin;
@@ -711,6 +713,9 @@ interface Warp {
   legT: (p: V3) => number;
 }
 
+/** 脚の太さの倍率を決める高さ（太もも・ひざ・ふくらはぎ・足首。股0・足首1） */
+const LEG_LEVELS = [0.12, 0.43, 0.71, 1];
+
 function makeWarp(
   scan: BodyScan,
   m: Measured,
@@ -772,11 +777,13 @@ function makeWarp(
   // 脚：脚の軸まわり
   const legX = [-(scan.legGap / 2), scan.legGap / 2];
   const crotchSx = torsoScale(m.crotchM - 0.01).sx;
-  // 脚：太もも・ひざ・ふくらはぎ・足首の4か所で倍率を決める
   const legCurves = m.legs.map((b) => {
-    const ts = [0.12, 0.43, 0.71, 1];
-    const w = new Curve(ts.map((t) => [t, clamp(legTarget(scan, t).w / b.width(t), 0.75, 1.4)]));
-    const d = new Curve(ts.map((t) => [t, clamp(legTarget(scan, t).d / b.depth(t), 0.75, 1.4)]));
+    const w = new Curve(
+      LEG_LEVELS.map((t) => [t, clamp(legTarget(scan, t).w / b.width(t), 0.75, 1.4)]),
+    );
+    const d = new Curve(
+      LEG_LEVELS.map((t) => [t, clamp(legTarget(scan, t).d / b.depth(t), 0.75, 1.4)]),
+    );
     return { w, d };
   });
   const leg = (p: V3): V3 => {
@@ -945,19 +952,141 @@ function makeWarp(
   return { warp, marks };
 }
 
-/** 体型（BodyScan）と本人の情報に合わせて、体・タイツ・スカートのメッシュを変形する */
-export function fitHuman(
-  h: Human,
-  scan: BodyScan,
-  profile: Profile,
-  opts: { warp?: boolean } = {},
-): Fitted {
-  const blend = blendFor(profile);
+/**
+ * 体重による太さの増え方：周の長さ ÷ 身長 は、体格指数の p 乗に比例する。
+ * p は Amazon 公開の体型データ BodyM の実測値（train 2018人）に当てはめた
+ * （平均のずれは、胸 3.3cm・ウエスト 3.8cm・ヒップ 2.5cm・太もも 1.8cm）
+ */
+const GIRTH_POWER = {
+  shoulder: 0.19,
+  chest: 0.52,
+  waist: 0.67,
+  hip: 0.45,
+  thigh: 0.47,
+  calf: 0.36,
+  ankle: 0.3,
+  arm: 0.58,
+  wrist: 0.29,
+  neck: 0.35,
+};
+
+/**
+ * 体の写真がないときの体型。ふつうの体格のメッシュ（base）の寸法を、体格指数のぶんだけ太く・細くする。
+ * MakeHuman の太め・細めの形だけでは差が小さい（170cm で 50kg と 95kg のウエストの幅が 1.1 倍しか違わない）ため。
+ * m は太め・細めの形も混ぜたメッシュの寸法で、長さ（肩・足首の高さ、腕の長さ）はこちらのまま変えない
+ */
+function scanByWeight(m: Measured, base: Measured, bmi: number): BodyScan {
+  const r = clamp(bmi, 14, 45) / NORMAL_BMI;
+  const P = GIRTH_POWER;
+  const k = (p: number) => r ** p;
+  // おなかは横よりも前後に出るので、周の倍率を横に少なめ・前後に多めに分ける
+  const kx = (p: number) => k(p * 0.85);
+  const kz = (p: number) => k(p * 1.15);
+  // 股の高さは骨格で決まるので、体重で変えない（メッシュで測ると、太ももが触れ合うぶん低く出る）
+  const crotchY = 0.545;
+  // 胸の段は、肩の関節より必ず下に置く
+  const top = Math.max(0.205, m.shoulderM + 0.02);
+  const levels = new Curve([
+    [0, P.chest],
+    [0.15, P.chest],
+    [0.55, P.waist],
+    [0.88, P.hip],
+    [1, P.hip],
+  ]);
+  const both = (f: (s: 0 | 1) => number) => (f(0) + f(1)) / 2;
+  // 輪切りの幅は頂点の並びで 1 段ごとにぶれるので、上下 span の平均どうしで比べて倍率にする
+  const near = (f: (at: number) => number, at: number, span: number) => {
+    let sum = 0;
+    for (let j = -4; j <= 4; j++) sum += f(at + (span * j) / 4);
+    return sum;
+  };
+  const same = (
+    now: (at: number) => number,
+    normal: (at: number) => number,
+    [at, atNormal]: [number, number],
+    span: number,
+  ) => (now(at) * near(normal, atNormal, span)) / near(now, at, span);
+  const legP = new Curve([
+    [0.12, P.thigh],
+    [0.43, (P.thigh + P.calf) / 2],
+    [0.71, P.calf],
+    [1, P.ankle],
+  ]);
+  return {
+    version: 1,
+    at: 0,
+    views: [],
+    head: { width: m.head.halfW * 2, height: 1 - m.head.chin, depth: m.head.depth },
+    neck: { y: 0.145, width: base.neck.halfW * 2 * k(P.neck) },
+    shoulder: {
+      y: m.shoulderM,
+      width: base.outer.halfOuter(base.shoulderM) * 2 * k(P.shoulder),
+    },
+    torso: Array.from({ length: 10 }, (_, i) => {
+      const u = i / 9;
+      const at = (crotch: number) => lerp(top, crotch - 0.005, u);
+      const p = levels.at(u);
+      const ys: [number, number] = [at(m.crotchM), at(base.crotchM)];
+      return {
+        y:
+          m.shoulderM +
+          ((ys[0] - m.shoulderM) * (crotchY - m.shoulderM)) / (m.crotchM - m.shoulderM),
+        width:
+          same(
+            (v) => m.trunk.width(v),
+            (v) => base.trunk.width(v),
+            ys,
+            0.02,
+          ) * kx(p),
+        depth:
+          same(
+            (v) => m.trunk.depth(v),
+            (v) => base.trunk.depth(v),
+            ys,
+            0.02,
+          ) * kz(p),
+      };
+    }),
+    crotchY,
+    ankleY: m.ankleM,
+    legGap: both((s) => Math.abs(base.legs[s].cx(0.04))) * 2 * kx(P.hip),
+    // 変形が倍率を決める高さ（LEG_LEVELS）でちょうど測る
+    legs: [0, ...LEG_LEVELS].map((t) => {
+      const p = legP.at(t);
+      return {
+        t,
+        width:
+          both((s) =>
+            same(
+              (v) => m.legs[s].width(v),
+              (v) => base.legs[s].width(v),
+              [t, t],
+              0.08,
+            ),
+          ) * k(p),
+        depth:
+          both((s) =>
+            same(
+              (v) => m.legs[s].depth(v),
+              (v) => base.legs[s].depth(v),
+              [t, t],
+              0.08,
+            ),
+          ) * k(p),
+      };
+    }),
+    arm: {
+      length: both((s) => m.armAxis[s].l1 + m.armAxis[s].l2) + 0.02,
+      upper: both((s) => armRadius(base.arms[s], 0.25)) * 2 * k(P.arm),
+      wrist: both((s) => armRadius(base.arms[s], 0.95)) * 2 * k(P.wrist),
+    },
+  };
+}
+
+/** 男女・体重の形を混ぜた体を、身長1・床 y=0 にそろえる（形を混ぜると身長が少し変わるため）。others も同じだけ動かす */
+function standing(h: Human, blend: Blend, others: Float32Array[] = []) {
   const body = mix(h.body, h.morphs, blend);
-  const tights = mix(h.tights, h.morphs, blend);
-  const skirt = mix(h.skirt, h.morphs, blend);
   const lm = mixLandmarks(h, blend);
-  // 身長1・床 y=0 にそろえる（体型を混ぜると身長が少し変わるため）
   let floor = Infinity;
   let top = -Infinity;
   for (let i = 1; i < body.length; i += 3) {
@@ -965,7 +1094,7 @@ export function fitHuman(
     top = Math.max(top, body[i]);
   }
   const s = 1 / (top - floor);
-  for (const arr of [body, tights, skirt]) {
+  for (const arr of [body, ...others]) {
     for (let i = 0; i < arr.length; i += 3) {
       arr[i] *= s;
       arr[i + 1] = (arr[i + 1] - floor) * s;
@@ -974,7 +1103,29 @@ export function fitHuman(
   }
   for (const [k, p] of Object.entries(lm))
     lm[k] = k === 'foot' ? p.map((z) => z * s) : [p[0] * s, (p[1] - floor) * s, p[2] * s];
+  return { body, lm };
+}
+
+/**
+ * 体型（BodyScan）と本人の情報に合わせて、体・タイツ・スカートのメッシュを変形する。
+ * warp: false なら scan の寸法は使わず、身長・体重だけから決める
+ */
+export function fitHuman(
+  h: Human,
+  scan: BodyScan,
+  profile: Profile,
+  opts: { warp?: boolean } = {},
+): Fitted {
+  const { bmi } = bodyShape(profile);
+  const blend = blendFor(bmi, profile.fit);
+  const tights = mix(h.tights, h.morphs, blend);
+  const skirt = mix(h.skirt, h.morphs, blend);
+  const { body, lm } = standing(h, blend, [tights, skirt]);
   const m = measure(body, h.body.parts, lm);
+  if (opts.warp === false) {
+    const normal = standing(h, blendFor(NORMAL_BMI, profile.fit));
+    scan = scanByWeight(m, measure(normal.body, h.body.parts, normal.lm), bmi);
+  }
   const { warp, marks } = makeWarp(scan, m, lm);
   const run = (mesh: HumanMesh, pos: Float32Array): { pos: Float32Array; aux: Aux } => {
     const n = pos.length / 3;
@@ -989,7 +1140,7 @@ export function fitHuman(
       w[1] = mesh.parts[i * 4 + 1];
       w[2] = mesh.parts[i * 4 + 2];
       w[3] = mesh.parts[i * 4 + 3];
-      const r = opts.warp === false ? p : warp.apply(p, w);
+      const r = warp.apply(p, w);
       out[i * 3] = r[0];
       out[i * 3 + 1] = r[1];
       out[i * 3 + 2] = r[2];

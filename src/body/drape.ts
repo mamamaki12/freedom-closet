@@ -200,12 +200,14 @@ export interface DrapeOpts {
   centerCrease?: boolean;
   /** すそのリブ（ニット・スウェットのトップス） */
   hemRib?: boolean;
+  /** 下に着た服の上にかぶさるすそ（すぼめない） */
+  hemOver?: boolean;
   /** 袖口のリブ */
   cuffRib?: boolean;
   /** 袖のしわの外への量の上限（上に重ねるアウターの袖から、中の服の袖が出ないように） */
   armCap?: number;
-  /** 上下2枚に分かれる服（コート・ワンピース）の継ぎ目の高さ。継ぎ目のところではしわを 0 にして、2枚の面をそろえる */
-  seamY?: number;
+  /** 上半身の服の、腰から下に続く布（コート・ワンピースなど）：始まる高さと広がり具合。下へ広がるひだを足す */
+  tail?: { from: number; flare: number };
   /**
    * 動かしたときの揺れ（sway.ts）の重み。top から服全体のすそ hem に向かって大きくなる。
    * twist は胴のまわりのひねれと広がり（スカート・コート・ワンピース・トップスの胴）、
@@ -445,7 +447,8 @@ function foldField(o: DrapeOpts): {
         a: ((i + R(-0.3, 0.3)) / nh) * TAU - Math.PI,
         y0: m.crotchY - legLen * R(0.08, 0.35),
         grow: legLen * R(0.2, 0.4),
-        w: lerp(0.007, 0.012, stiff),
+        // 脚の面は粗いので、細くすると点々とへこんで見える
+        w: lerp(0.012, 0.016, stiff),
         spread: 0.015 * wide,
         amp: A * R(0.35, 0.8) * lerp(0.35, 1.1, wide),
         drift: R(-0.6, 0.6),
@@ -454,13 +457,14 @@ function foldField(o: DrapeOpts): {
 
   // ---- スカート（コート・ワンピースの下）：下へ広がるひだ ----
   const flutes: Hang[] = [];
-  if (o.kind === 'skirt' && !o.pleats) {
-    const flare = o.flare ?? 0.05;
+  if ((o.kind === 'skirt' && !o.pleats) || o.tail) {
+    const flare = o.tail?.flare ?? o.flare ?? 0.05;
     const n = Math.round(lerp(14, 8, stiff) * lerp(0.8, 1.15, clamp(flare / 0.08, 0, 1)));
     for (let i = 0; i < n; i++)
       flutes.push({
         a: ((i + R(-0.35, 0.35)) / n) * TAU - Math.PI,
-        y0: m.hipY - R(0, 0.08),
+        // 上半身から続く布では、腰でひだがそろって始まって段に見えないよう、下寄りにばらす
+        y0: (o.tail ? o.tail.from - 0.03 : m.hipY) - R(0, 0.08),
         grow: R(0.18, 0.32),
         w: lerp(0.008, 0.014, stiff),
         spread: 0.04 + flare * 0.35,
@@ -488,14 +492,14 @@ function foldField(o: DrapeOpts): {
           const r = Math.hypot(x, z - cz);
           let t = 0;
           for (const h of torso) t += hangValue(h, ang, y, r, stiff);
-          // すそに近いほど少し深く。下に続く服は、継ぎ目に向かって 0 に（下の面と段にならないように）
-          if (o.seamY !== undefined) t *= smooth((y - o.seamY - 0.005) / 0.05);
-          else t *= 1 + 0.4 * smooth((o.hemY + 0.06 - y) / 0.06);
+          // すそに近いほど少し深く
+          t *= 1 + 0.4 * smooth((o.hemY + 0.06 - y) / 0.06);
+          if (o.tail) for (const h of flutes) t += hangValue(h, ang, y, r, stiff);
           if (o.quilt) t = t * 0.35 + quilt(y - o.hemY, 0.047) * A * 0.6;
           if (o.hemRib) {
             const band = smooth((o.hemY + ribH - y) / 0.004);
             const blouse = Math.exp(-(((y - (o.hemY + ribH + 0.012)) / 0.012) ** 2));
-            t = t * (1 - band * 0.85) + blouse * A * 0.45 - band * ribPull;
+            t = t * (1 - band * 0.85) + blouse * A * 0.45 - (o.hemOver ? 0 : band * ribPull);
             rib = Math.max(rib, band * (1 - wa));
           }
           d += t * (1 - wa);
@@ -548,8 +552,6 @@ function foldField(o: DrapeOpts): {
           // ひだの間が少し開いて、すそが波打つ
           for (const h of flutes) t += hangValue(h, ang, y, r, stiff) * 0.3;
         } else for (const h of flutes) t += hangValue(h, ang, y, r, stiff);
-        if (o.quilt) t = t * 0.35 + quilt(y - o.hemY, 0.047) * A * 0.6;
-        if (o.seamY !== undefined) t *= smooth((o.seamY - 0.005 - y) / 0.04);
         d += t;
       }
       return { d, rib };
@@ -576,7 +578,7 @@ export function drape(
   o: DrapeOpts,
   opts: {
     levels?: number;
-    /** 厚みを付けないふちの輪（中心の位置で決める。えりを付ける首の輪、上下2枚に分かれる服の継ぎ目） */
+    /** 厚みを付けないふちの輪（中心の位置で決める。えりを付ける首の輪、上下2枚に分かれる服のつなぎ目） */
     skipHem?: (cx: number, cy: number) => boolean;
   } = {},
 ): ClothMesh {
@@ -625,10 +627,20 @@ export function drape(
       for (let e = 0; e < 3; e++) {
         const a = id[tri[f + e]];
         const b = id[tri[f + ((e + 1) % 3)]];
-        sum[a] += dW[b];
-        cnt[a]++;
-        sum[b] += dW[a];
-        cnt[b]++;
+        // 近い点ほど重く（面の大きさがそろっていないところで、なだらかな傾きを谷と数えて黒い点にしないように）
+        const [i, j] = [tri[f + e] * 3, tri[f + ((e + 1) % 3)] * 3];
+        const near =
+          1 /
+          (Math.hypot(
+            m.pos[i] - m.pos[j],
+            m.pos[i + 1] - m.pos[j + 1],
+            m.pos[i + 2] - m.pos[j + 2],
+          ) +
+            1e-4);
+        sum[a] += dW[b] * near;
+        cnt[a] += near;
+        sum[b] += dW[a] * near;
+        cnt[b] += near;
       }
   const lap = new Float64Array(W);
   for (let w = 0; w < W; w++) lap[w] = cnt[w] ? sum[w] / cnt[w] - dW[w] : 0;
@@ -812,14 +824,30 @@ export function hems(
     const oz = qz - along * tz;
     const ol = Math.hypot(ox, oy, oz) || 1;
     for (const v of [id[e.a], id[e.b]]) {
-      E[v * 3] += ox / ol;
-      E[v * 3 + 1] += oy / ol;
-      E[v * 3 + 2] += oz / ol;
+      // 長い辺ほど重く（切り口にできるごく短い辺の、当てにならない向きで、折り返しが外へ出ないように）
+      E[v * 3] += (ox / ol) * tl;
+      E[v * 3 + 1] += (oy / ol) * tl;
+      E[v * 3 + 2] += (oz / ol) * tl;
     }
   }
   for (let w = 0; w < W; w++) {
     const l = Math.hypot(E[w * 3], E[w * 3 + 1], E[w * 3 + 2]) || 1;
     for (let k = 0; k < 3; k++) E[w * 3 + k] /= l;
+  }
+  // 輪全体の外向き（すそなら下）へ寄せる（折れた小さな面で逆を向いた点の折り返しが、とげのように外へ出ないように）
+  const all = new Map<number, [number, number, number]>();
+  const rim = new Set(border.flatMap((e) => [id[e.a], id[e.b]]));
+  for (const w of rim) {
+    const s = all.get(find(w)) ?? [0, 0, 0];
+    for (let k = 0; k < 3; k++) s[k] += E[w * 3 + k];
+    all.set(find(w), s);
+  }
+  for (const w of rim) {
+    const s = all.get(find(w))!;
+    const l = Math.hypot(...s) || 1;
+    const v = [0, 1, 2].map((k) => E[w * 3 + k] + (1.5 * s[k]) / l);
+    const vl = Math.hypot(...v) || 1;
+    for (let k = 0; k < 3; k++) E[w * 3 + k] = v[k] / vl;
   }
   const pos = m.pos.slice();
   const nrm = m.nrm.slice();
@@ -838,15 +866,20 @@ export function hems(
     const w = id[v];
     const o = pos.length / 3;
     made.set(key, o);
+    // 折り返しは面に沿わせる（E に法線の向きが混ざると、見返しが面の外へ出る）
+    const dot = (k: number) => m.nrm[v * 3 + k] * E[w * 3 + k];
+    const out = dot(0) + dot(1) + dot(2);
+    const len = Math.sqrt(Math.max(0.01, 1 - out * out));
     for (let k = 0; k < 3; k++) {
       const N = m.nrm[v * 3 + k];
-      const Ev = E[w * 3 + k];
+      const Ev = (E[w * 3 + k] - N * out) / len;
       if (j < STEPS.length) {
         const f = STEPS[j];
         pos.push(m.pos[v * 3 + k] + Ev * r * Math.sin(f) - N * r * (1 - Math.cos(f)));
         nrm.push(N * Math.cos(f) + Ev * Math.sin(f));
       } else {
-        pos.push(m.pos[v * 3 + k] - N * thick - Ev * FACING);
+        // 上の端は少し内へ倒す（ふくらんだ中綿の服で、すその近くの表へ出て線に見えないように）
+        pos.push(m.pos[v * 3 + k] - N * (thick + FACING * 0.3) - Ev * FACING);
         nrm.push(-N);
       }
     }

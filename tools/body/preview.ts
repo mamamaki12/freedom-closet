@@ -24,6 +24,9 @@ interface Item {
     /** 柄（省略は無地。無地のときだけ、写真のシワの濃淡を強めにならす） */
     pattern?: Garment['pattern'];
     material?: Garment['material'];
+    /** 写真から見分けた袖と丈（省略は種類の名前から） */
+    sleeve?: Garment['sleeve'];
+    length?: Garment['length'];
   }[];
   angle?: number;
   /** 体型への変形をする（写真から作った体型のつもりで）。省略すると身長・体重だけの標準体型 */
@@ -71,6 +74,8 @@ async function garments(items: Item['items'] = []): Promise<Garment[]> {
       color: it.color,
       pattern: it.pattern,
       material: it.material,
+      sleeve: it.sleeve,
+      length: it.length,
       seasons: [],
       formality: 2,
       warmth: 2,

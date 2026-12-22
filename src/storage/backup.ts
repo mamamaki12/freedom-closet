@@ -3,6 +3,7 @@
 // 戻すときは中身を1件ずつ確かめ、形の合わないものだけ飛ばす（1着がおかしくても、ほかの服は戻せるように）。
 import { z } from 'zod';
 import { feedbackSchema, garmentInfoSchema, profileSchema } from '../ai/schemas';
+import type { BodyScan } from '../body/types';
 import type { Profile } from '../domain/profile';
 import type { Feedback, Garment, WearRecord } from '../domain/types';
 
@@ -25,6 +26,8 @@ export interface BackupFile {
   wear?: WearRecord[];
   /** 身長・体重・いつものサイズ（同上） */
   profile?: Profile;
+  /** 体の写真から作った体型。数字だけで、写真は入れない（同上） */
+  bodyScan?: BodyScan;
 }
 
 const envelopeSchema = z.object({
@@ -35,6 +38,44 @@ const envelopeSchema = z.object({
   feedback: z.array(z.unknown()).max(50_000),
   wear: z.array(z.unknown()).max(50_000).optional(),
   profile: z.unknown().optional(),
+  bodyScan: z.unknown().optional(),
+});
+
+// 体型の数字。身長を1とした割合なので、0〜1.5 から外れたものは壊れているとみなす
+const ratio = z.number().min(0).max(1.5);
+const markSlice = z.object({ y: ratio, width: ratio, depth: ratio.optional() });
+const bodyScanSchema: z.ZodType<BodyScan> = z.object({
+  version: z.literal(1),
+  at: z.number(),
+  views: z.array(z.enum(['front', 'side'])).max(2),
+  head: z.object({ width: ratio, height: ratio, depth: ratio }),
+  neck: z.object({ y: ratio, width: ratio }),
+  shoulder: z.object({ y: ratio, width: ratio }),
+  torso: z
+    .array(z.object({ y: ratio, width: ratio, depth: ratio }))
+    .min(2)
+    .max(200),
+  crotchY: ratio,
+  ankleY: ratio,
+  legGap: ratio,
+  legs: z
+    .array(z.object({ t: ratio, width: ratio, depth: ratio }))
+    .min(2)
+    .max(200),
+  arm: z.object({ length: ratio, upper: ratio, wrist: ratio }),
+  marks: z
+    .object({
+      chest: markSlice,
+      waist: markSlice,
+      hip: markSlice,
+      thigh: ratio,
+      calf: ratio,
+      shoulder: ratio,
+      upperArm: ratio.optional(),
+      wrist: ratio.optional(),
+    })
+    .optional(),
+  loose: z.boolean().optional(),
 });
 
 const backupGarmentSchema = garmentInfoSchema.extend({
@@ -76,7 +117,13 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 }
 
 export async function createBackup(
-  data: { garments: Garment[]; feedback: Feedback[]; wear?: WearRecord[]; profile?: Profile },
+  data: {
+    garments: Garment[];
+    feedback: Feedback[];
+    wear?: WearRecord[];
+    profile?: Profile;
+    bodyScan?: BodyScan;
+  },
   now = Date.now(),
 ): Promise<BackupFile> {
   return {
@@ -95,6 +142,7 @@ export async function createBackup(
     feedback: data.feedback,
     ...(data.wear ? { wear: data.wear } : {}),
     ...(data.profile && Object.keys(data.profile).length ? { profile: data.profile } : {}),
+    ...(data.bodyScan ? { bodyScan: data.bodyScan } : {}),
   };
 }
 
@@ -106,6 +154,7 @@ export interface RestoredBackup {
   feedback: Feedback[];
   wear: WearRecord[];
   profile?: Profile;
+  bodyScan?: BodyScan;
   /** 形が合わずに戻せなかった服の数 */
   skipped: number;
 }
@@ -140,6 +189,7 @@ export function parseBackup(text: string): RestoredBackup {
     throw new BackupFormatError('バックアップファイルが壊れていて、服を1着も戻せませんでした');
   }
   const profile = profileSchema.safeParse(b.profile);
+  const bodyScan = bodyScanSchema.safeParse(b.bodyScan);
   return {
     exportedAt: b.exportedAt,
     garments: garments.ok.map(({ photo, ...rest }) => ({
@@ -153,6 +203,7 @@ export function parseBackup(text: string): RestoredBackup {
     ...(profile.success && profile.data && Object.keys(profile.data).length
       ? { profile: profile.data }
       : {}),
+    ...(bodyScan.success ? { bodyScan: bodyScan.data } : {}),
     skipped: garments.bad,
   };
 }

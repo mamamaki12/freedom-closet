@@ -7,9 +7,11 @@ import {
   COLOR_NAMES,
   FABRICS,
   FORMALITIES,
+  LENGTHS,
   PATTERNS,
   PURPOSES,
   SEASONS,
+  SLEEVES,
 } from '../domain/types';
 
 export const categorySchema = z.enum(CATEGORIES);
@@ -24,6 +26,8 @@ export const garmentInfoSchema = z.object({
   pattern: patternSchema.optional(),
   subColor: colorSchema.optional(),
   material: z.enum(FABRICS).optional(),
+  sleeve: z.enum(SLEEVES).optional(),
+  length: z.enum(LENGTHS).optional(),
   seasons: z.array(z.enum(SEASONS)).max(4),
   formality: z.enum(FORMALITIES),
   warmth: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -92,7 +96,7 @@ export const analyzeRequestSchema = z.object({
 
 export const analyzeResultSchema = z.object({
   category: categorySchema,
-  subType: z.string().describe('服の種類を日本語で短く。例：Tシャツ、シャツ、ワイドパンツ'),
+  subType: z.string().describe('服の種類を日本語で短く。例：Tシャツ、半袖シャツ、ワイドパンツ'),
   color: colorSchema.describe('いちばん面積の大きい色。柄ものなら地の色'),
   pattern: patternSchema.describe(
     '無地なら solid。ボーダー・ストライプは stripe、チェックは check、花柄は floral、ドットは dot、それ以外の柄・大きなプリント・色の切り替えは print',

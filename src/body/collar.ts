@@ -68,34 +68,54 @@ export function neckRim(geo: THREE.BufferGeometry, cz: number, M = 192): Rim | u
     weld[i] = w;
   }
   const W = first.length;
-  const half = new Set<number>();
+  // 1回しか使われない辺がふち（面の裏表がそろっていないところがあるので、向きは見ない）
+  const uses = new Map<number, number>();
   for (let f = 0; f < I.length; f += 3)
     for (let e = 0; e < 3; e++) {
       const a = weld[I[f + e]];
       const b = weld[I[f + ((e + 1) % 3)]];
-      if (a !== b) half.add(a * W + b);
+      if (a === b) continue;
+      const k = Math.min(a, b) * W + Math.max(a, b);
+      uses.set(k, (uses.get(k) ?? 0) + 1);
     }
-  // 逆向きの辺がない辺がふち。向きをたどって輪にする
-  const next = new Int32Array(W).fill(-1);
-  for (const k of half) {
+  const link = new Map<number, Set<number>>();
+  const join = (a: number, b: number) => link.set(a, (link.get(a) ?? new Set()).add(b));
+  for (const [k, c] of uses) {
+    if (c !== 1) continue;
     const a = Math.floor(k / W);
-    const b = k - a * W;
-    if (!half.has(b * W + a)) next[a] = b;
+    join(a, k - a * W);
+    join(k - a * W, a);
+  }
+  // ふちをたどって輪にする。通った点にもどったら、そこまでを1つの輪として切り離す
+  const loops: number[][] = [];
+  for (const s of link.keys()) {
+    const path = [s];
+    const at = new Map([[s, 0]]);
+    while (path.length) {
+      const v = path[path.length - 1];
+      const [w] = link.get(v)!;
+      if (w === undefined) {
+        at.delete(v);
+        path.pop();
+        continue;
+      }
+      link.get(v)!.delete(w);
+      link.get(w)!.delete(v);
+      const k = at.get(w);
+      if (k === undefined) {
+        at.set(w, path.length);
+        path.push(w);
+        continue;
+      }
+      loops.push(path.slice(k));
+      for (const q of path.splice(k + 1)) at.delete(q);
+    }
   }
   const ang = (v: number) => Math.atan2(P[first[v] * 3], P[first[v] * 3 + 2] - cz);
-  const seen = new Uint8Array(W);
   let best: number[] | undefined;
   let bestY = -Infinity;
-  for (let s = 0; s < W; s++) {
-    if (next[s] < 0 || seen[s]) continue;
-    const loop: number[] = [];
-    let v = s;
-    while (v >= 0 && !seen[v]) {
-      seen[v] = 1;
-      loop.push(v);
-      v = next[v];
-    }
-    if (v !== s || loop.length < 8) continue;
+  for (const loop of loops) {
+    if (loop.length < 8) continue;
     let wind = 0;
     let y = 0;
     for (let k = 0; k < loop.length; k++) {
@@ -241,18 +261,30 @@ function neckRadius(body: Float32Array, use: (i: number) => boolean, cz: number)
     const a = Math.floor((psi / (2 * Math.PI)) * A) % A;
     r[b * A + a] = Math.max(r[b * A + a], Math.hypot(x, dz));
   }
-  return (psi: number, y: number) => {
-    const b = clamp(Math.floor((y - Y0) / DY), 0, B - 1);
-    const p = ((psi % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    const a = Math.floor((p / (2 * Math.PI)) * A) % A;
-    let m = 0;
+  // まわり3マスの最大（体に刺さらないように）をとってから、ならす（えりの上のふちがぎざぎざにならないように）
+  const near = (t: Float32Array, a: number, b: number, f: (v: number[]) => number) => {
+    const v: number[] = [];
     for (const db of [-1, 0, 1])
-      for (const da of [-1, 0, 1]) {
-        const bb = b + db;
-        if (bb < 0 || bb >= B) continue;
-        m = Math.max(m, r[bb * A + ((a + da + A) % A)]);
-      }
-    return m;
+      for (const da of [-1, 0, 1])
+        if (b + db >= 0 && b + db < B) v.push(t[(b + db) * A + ((a + da + A) % A)]);
+    return f(v);
+  };
+  const each = (t: Float32Array, f: (v: number[]) => number) =>
+    t.map((_, k) => near(t, k % A, Math.floor(k / A), f));
+  let tab = each(r, (v) => Math.max(...v));
+  for (let pass = 0; pass < 2; pass++)
+    tab = each(tab, (v) => v.reduce((x, y) => x + y, 0) / v.length);
+  return (psi: number, y: number) => {
+    const fb = clamp((y - Y0) / DY - 0.5, 0, B - 1.001);
+    const fa = (((psi / (2 * Math.PI)) % 1) + 1) * A - 0.5;
+    const b = Math.floor(fb);
+    const a = Math.floor(fa);
+    const at = (bb: number, aa: number) => tab[bb * A + (aa % A)];
+    return lerp(
+      lerp(at(b, a), at(b, a + 1), fa - a),
+      lerp(at(b + 1, a), at(b + 1, a + 1), fa - a),
+      fb - b,
+    );
   };
 }
 
@@ -291,6 +323,14 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   const rim = neckRim(inp.cloth, inp.cz);
   if (!rim) return undefined;
   const M = rim.p.length;
+  // 立ちえりは、ふちの小さな段（首の横の、面が切り口とほぼ平行なところ）を拾わず、なめらかに立てる
+  if (kind === 'stand')
+    for (let pass = 0; pass < 30; pass++) {
+      const p0 = rim.p;
+      rim.p = p0.map((v, j) =>
+        add(add(v, sub(p0[(j + 1) % M], v), 0.25), sub(p0[(j + M - 1) % M], v), 0.25),
+      );
+    }
   let minY = Infinity;
   for (const p of rim.p) minY = Math.min(minY, p[1]);
   const surf = surfaceOf(inp.cloth, minY - 0.1);
@@ -311,11 +351,15 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   /** 服の面の上の点（ふちから服の中へ d、面から h 浮かせる） */
   const onCloth = (f: Frame, d: number, h: number): V3 =>
     d <= 0.0005 ? add(add(f.P, f.D, d), f.N, h) : surf(add(f.P, f.D, d), h).p;
-  /** ふちから首に沿って立ち上がる向きと、立ち上がった先（高さ h、首から gap 離す） */
-  const standTop = (f: Frame, h: number, gap: number, lean: number): V3 => {
+  /**
+   * ふちから首に沿って立ち上がる向きと、立ち上がった先（高さ h、首から gap 離す）。
+   * hug は、首のほうへ寄せる割合（0 ならほぼまっすぐ立つ。ふちが首から遠い肩の上で、えりがとがって立たないように）
+   */
+  const standTop = (f: Frame, h: number, gap: number, lean: number, hug = 0): V3 => {
     const r0 = Math.hypot(f.P[0], f.P[2] - inp.cz);
     const y = f.P[1] + h;
-    const r = Math.max(r0 - h * lean, neckR(f.psi, y) + gap);
+    const near = neckR(f.psi, y) + gap;
+    const r = Math.max(lerp(r0 - h * lean, near, hug), near);
     return [f.R[0] * r, y, inp.cz + f.R[2] * r];
   };
   const front = (f: Frame) => Math.cos(f.psi); // 前 1、横 0、後ろ -1
@@ -387,7 +431,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
         // 後ろ・横のえり
         const hs = lerp(0.018, 0.015, smooth((fr + 0.2) / 1.2));
         const L = lerp(0.016, 0.019, smooth((fr + 1) / 1.3));
-        const S = standTop(f, hs, 0.003, 0.3);
+        const S = standTop(f, hs, 0.008, 0.3, 0.6);
         const U = unit(sub(S, f.P));
         const collar: V3[] = [
           onCloth(f, 0.002, -0.0006),
@@ -424,9 +468,13 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       // 立ちえり：首に沿って立ち、上のふちは丸く厚い
       const h = inp.puffy ? 0.03 : 0.022;
       const t = 0.0045 * puff;
+      // 上のふちは、前から後ろへなだらかに上がる1本の線にそろえる
+      // （ふちの高さに合わせて立てると、肩の上で持ち上がって、つばさのようにとがる）
+      const yb = rim.p[M >> 1][1] + h;
+      const yf = Math.max(rim.p[0][1] + h * 0.85, yb - 0.014);
       section = (f) => {
-        const hh = h * lerp(1, 0.85, smooth((front(f) + 0.2) / 1.2));
-        const S = standTop(f, hh, 0.004, 0.25);
+        const hh = clamp(lerp(yf, yb, (1 - front(f)) / 2) - f.P[1], h * 0.45, h * 1.6);
+        const S = standTop(f, hh, 0.01, 0.25, 0.6);
         const U = unit(sub(S, f.P));
         return [
           onCloth(f, 0.002, -0.0006),

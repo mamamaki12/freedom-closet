@@ -124,7 +124,20 @@ export const PURPOSE_LABELS: Record<Purpose, string> = {
 };
 
 /** 写真を除いた服の情報。AIに渡すのはこちら（写真は端末から出さない）。 */
-export interface GarmentInfo {
+export const SLEEVES = ['long', 'short', 'none'] as const;
+export type Sleeve = (typeof SLEEVES)[number];
+
+/** 丈。どのくらいの長さかは種類で変わる（アウターなら 腰まで／ひざ上／ひざ下） */
+export const LENGTHS = ['short', 'middle', 'long'] as const;
+export type Length = (typeof LENGTHS)[number];
+
+/** 袖と丈。3Dやイラストの形に使う */
+export interface Cut {
+  sleeve?: Sleeve;
+  length?: Length;
+}
+
+export interface GarmentInfo extends Cut {
   id: string;
   category: Category;
   /** 「シャツ」「ワイドパンツ」など。自動判定か本人の入力 */
@@ -178,6 +191,8 @@ export interface GarmentAnalysis {
   pattern?: Pattern;
   /** 2番目の色（柄ものや切り替えのとき） */
   subColor?: ColorName;
+  /** 写真から見た袖と丈（分からなければ省略） */
+  cut?: Cut;
   /** 0〜1。低いときは画面で確認をうながす */
   confidence: number;
   /** 種類の候補（上位から） */
