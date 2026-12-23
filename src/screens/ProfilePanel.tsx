@@ -28,6 +28,10 @@ function NumberField({
   onChange: (v: number | undefined) => void;
 }) {
   const [text, setText] = useState(value?.toString() ?? '');
+  const [left, setLeft] = useState(false);
+  const n = Number(text);
+  // 打っている途中の小さい数（「17」など）には、入力を終えるまで言わない
+  const wrong = text.trim() !== '' && !(n >= min && n <= max) && (left || n > max);
   return (
     <label className="field">
       {label}
@@ -39,7 +43,10 @@ function NumberField({
           value={text}
           min={min}
           max={max}
+          aria-invalid={wrong}
+          onBlur={() => setLeft(true)}
           onChange={(e) => {
+            setLeft(false);
             setText(e.target.value);
             const n = Number(e.target.value);
             // 入力の途中（空や範囲外）は保存しない
@@ -49,6 +56,11 @@ function NumberField({
         />
         {unit}
       </span>
+      {wrong && (
+        <span className="error" role="alert">
+          {min}〜{max}の数字を入れてください（まだ保存していません）
+        </span>
+      )}
     </label>
   );
 }

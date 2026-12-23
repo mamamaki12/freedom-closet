@@ -143,13 +143,9 @@ export function Figure3D({
         type="button"
         className="figure3d"
         onClick={() => setOpen(true)}
-        aria-label="着たときのイメージを回して見る"
+        aria-label="3D：着たときのイメージを回して見る"
       >
-        {url ? (
-          <img src={url} alt="着たときのイメージ" />
-        ) : (
-          <span className="figure3d-loading">3Dを準備中…</span>
-        )}
+        {url ? <img src={url} alt="" /> : <span className="figure3d-loading">3Dを準備中…</span>}
         <span className="figure3d-badge">
           <Rotate3d size={14} aria-hidden />
           3D

@@ -1,11 +1,12 @@
 // 設定の「体の3Dモデル」。今の体型を回して見られ、写真から作り直したり消したりできる。
 import { PersonStanding, ScanLine, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Viewer3D } from '../body/Figure3D';
 import { defaultScan } from '../body/measure';
 import type { BodyScan } from '../body/types';
 import { BodySizes } from '../components/BodySizes';
 import { BtnText, ICON } from '../components/icons';
+import { useArmed } from '../components/useArmed';
 import { bodyShape } from '../domain/look';
 import type { Profile } from '../domain/profile';
 
@@ -20,7 +21,7 @@ export function BodyModelPanel({
   onScan: () => void;
   onDelete: () => void;
 }) {
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useArmed();
   const profileJson = JSON.stringify(profile);
   const body = useMemo(() => scan ?? defaultScan(JSON.parse(profileJson)), [scan, profileJson]);
   const scale = bodyShape(profile).scale;

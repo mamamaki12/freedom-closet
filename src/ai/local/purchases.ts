@@ -3,7 +3,7 @@
 import { COLORS, colorLabel } from '../../domain/colors';
 import { PRESETS } from '../../domain/presets';
 import type { Profile } from '../../domain/profile';
-import { CATEGORIES, CATEGORY_LABELS } from '../../domain/types';
+import { CATEGORIES, CATEGORY_LABELS, seasonOf } from '../../domain/types';
 import type {
   Category,
   ColorName,
@@ -258,7 +258,9 @@ export function suggestPurchasesLocal(
   request: PurchaseRequest,
   feedback: Feedback[],
   profile: Profile = {},
+  today = new Date(),
 ): PurchaseSuggestion[] {
+  const season = seasonOf(today);
   const fb = indexFeedback(feedback);
   const hasShoes = closet.some((g) => g.category === 'shoes');
   const before = hasShoes ? 0 : goodCombos(closet, fb).count;
@@ -321,7 +323,10 @@ export function suggestPurchasesLocal(
         matchesWith,
         // 持っていない種類を優先し、同じ種類が多いほど下げる
         wish: wishScore(basic, color, wish),
-        rank: gained + (sameCategory === 0 ? 3 : 0) - sameCategory * 0.5,
+        // 今の季節に着られない服は後ろへ（冬に T シャツや短いパンツを先に勧めない）
+        rank:
+          (gained + (sameCategory === 0 ? 3 : 0)) * (basic.seasons.includes(season) ? 1 : 0.3) -
+          sameCategory * 0.5,
       });
     }
   }

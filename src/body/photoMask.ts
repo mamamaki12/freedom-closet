@@ -1164,6 +1164,8 @@ export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uin
     ring = next;
   }
   if (!solid) return out;
+  const parts: { part: number[]; u: number; v: number; open: boolean; logo: boolean; box: Box }[] =
+    [];
   for (let s0 = 0; s0 < n; s0++) {
     if (like[s0] < 2 || seen[s0]) continue;
     const part = [s0];
@@ -1171,9 +1173,16 @@ export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uin
     let sumX = 0;
     let sumY = 0;
     let open = false; // 外した背景や、切り抜きの外につながっているか
+    const b: Box = [w, 0, h, 0];
     for (let q = 0; q < part.length; q++) {
-      sumX += part[q] % w;
-      sumY += Math.floor(part[q] / w);
+      const x = part[q] % w;
+      const y = Math.floor(part[q] / w);
+      sumX += x;
+      sumY += y;
+      b[0] = Math.min(b[0], x);
+      b[1] = Math.max(b[1], x);
+      b[2] = Math.min(b[2], y);
+      b[3] = Math.max(b[3], y);
       around(part[q], (j) => {
         if (!out[j]) open = true;
         if (like[j] < 2 || seen[j]) return;
@@ -1185,9 +1194,29 @@ export function dropBackground(img: Shot, mask: Uint8Array, solid: boolean): Uin
     const u = (sumX / part.length - box[0]) / (box[1] - box[0]);
     const v = (sumY / part.length - box[2]) / (box[3] - box[2]);
     const logo = !open && Math.abs(u - 0.5) < 0.2 && v > 0.12;
+    parts.push({ part, u, v, open, logo, box: b });
+  }
+  // 残す文字のすぐ横に並ぶ文字も残す（「adidas」の両はしの字だけが消えないように）
+  const reach = (box[1] - box[0]) * 0.05;
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of parts) {
+      if (p.logo || p.open || Math.abs(p.u - 0.5) > 0.35) continue;
+      p.logo = parts.some(
+        (q) =>
+          q.logo &&
+          p.box[0] - q.box[1] < reach &&
+          q.box[0] - p.box[1] < reach &&
+          p.box[2] <= q.box[3] &&
+          q.box[2] <= p.box[3],
+      );
+      grew ||= p.logo;
+    }
+  }
+  for (const { part, u, logo } of parts) {
     // 胴の脇（まっすぐ下ろした袖と胴のすき間）は大きく写ることがある。服と背景の色がはっきり違うときだけ、大きくても外す
     const far = Math.min(
-      ...cloth.map((q) => Math.hypot(...q.map((c, k) => c - bg[k][s0] / cnt[s0]))),
+      ...cloth.map((q) => Math.hypot(...q.map((c, k) => c - bg[k][part[0]] / cnt[part[0]]))),
     );
     const limit = Math.abs(u - 0.5) > 0.2 && far > 150 ? 0.08 : 0.02;
     if (part.length < area * limit && !logo) for (const i of part) out[i] = 0;
@@ -1256,7 +1285,7 @@ export function planSwatches(img: Shot, mask: Uint8Array | undefined, kind: Phot
   const inTorso = (x: number) => x >= tx0 && x <= tx1;
   const inSleeve = (x: number) => x < tx0 - 1 || x > tx1 + 1;
   const background = mask ? backgroundColor(mask, img) : undefined;
-  const body = pickSquare(
+  let body = pickSquare(
     all,
     img,
     box,
@@ -1290,6 +1319,36 @@ export function planSwatches(img: Shot, mask: Uint8Array | undefined, kind: Phot
         },
       )
     : undefined;
+  // 胸に大きなプリントのある服：袖は胴の地と同じ色の無地なのに、胴の見本にプリントの切れはしが入ることがある
+  // （袖や背中にくり返すと、ちぎれた柄が並ぶ）。そのときは、袖から見本を取る
+  if (torsoPal && !distinct && body) {
+    const plain = pickSquare(
+      all,
+      img,
+      box,
+      [0.16, 0.12, 0.09].map((f) => f * short),
+      { allow: inSleeve, background },
+    );
+    if (plain) {
+      /** 調べる点のうち、袖の色とはっきり違うものの割合 */
+      const odd = (b: Box, use: (x: number) => boolean) => {
+        let [n, far] = [0, 0];
+        for (let y = b[2]; y <= b[3]; y++)
+          for (let x = b[0]; x <= b[1]; x++) {
+            const i = Math.round(y) * w + Math.round(x);
+            if (!all[i] || !use(x)) continue;
+            n++;
+            if (Math.hypot(...plain.mean.map((m, c) => m - img.data[i * 4 + c])) > 60) far++;
+          }
+        return n ? far / n : 1;
+      };
+      const r = body.side / 2;
+      const inBody = odd([body.cx - r, body.cx + r, body.cy - r, body.cy + r], () => true);
+      // 袖口だけ色の違う服もあるので、袖は上のほうだけを見る
+      const inArm = odd([x0, x1, y0, y0 + Math.round(bh * 0.5)], inSleeve);
+      if (inBody > 0.08 && inArm < Math.min(0.12, inBody * 0.4)) body = plain;
+    }
+  }
   return { box, bodyU, refPx, body, sleeve };
 }
 
@@ -1450,4 +1509,37 @@ export function hangingTags(
       if (grown[gy * cw + gx]) out[y * w + x] = 1;
     }
   return out;
+}
+
+/**
+ * 柄のある服で、写真に服が写っていないところ（肩の外・すその広がりなど。empty が 1）を、まわりの色でぼかして
+ * うめたままにせず、生地の見本 tile の柄にする（px を書き換える）。uvAt は px の座標（0〜1。上が v = 1）の見本の座標。
+ * まわりの色が見本と大きく違うところ（切り替えの別の布）は、ぼかした色のままにする。
+ * cover は、服が写っていても柄でおおうところ（写真に写ったえり）の割合
+ */
+export function clothFill(
+  px: Uint8ClampedArray,
+  w: number,
+  h: number,
+  empty: Uint8Array,
+  tile: { width: number; height: number; data: Uint8ClampedArray },
+  uvAt: (u: number, v: number) => [number, number],
+  cover?: Float32Array,
+): void {
+  const n = tile.width * tile.height;
+  const mean = [0, 0, 0];
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) mean[c] += tile.data[i * 4 + c] / n;
+  const deep = boxBlur(Float32Array.from(empty), w, h, 3);
+  const wrap = (v: number, m: number) => Math.min(m - 1, Math.floor((v - Math.floor(v)) * m));
+  for (let i = 0; i < w * h; i++) {
+    let a = cover?.[i] ?? 0;
+    if (empty[i]) {
+      const off = Math.hypot(...mean.map((m, c) => px[i * 4 + c] - m));
+      a = Math.max(a, deep[i] * Math.min(1, Math.max(0, (110 - off) / 40)));
+    }
+    if (a <= 0) continue;
+    const [u, v] = uvAt(((i % w) + 0.5) / w, 1 - (Math.floor(i / w) + 0.5) / h);
+    const j = (wrap(1 - v, tile.height) * tile.width + wrap(u, tile.width)) * 4;
+    for (let c = 0; c < 3; c++) px[i * 4 + c] += (tile.data[j + c] - px[i * 4 + c]) * a;
+  }
 }

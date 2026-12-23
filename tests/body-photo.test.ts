@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bodyRange,
   cleanMask,
+  clothFill,
   dilate,
   dropBackground,
   dropHemGaps,
@@ -88,6 +89,17 @@ describe('切り抜きに残った背景を外す', () => {
   it('無地の服でも、胸の真ん中の白いロゴは消さない', () => {
     const out = dropBackground(shot(w, w, paint(gray)), mask, true);
     expect(out[50 + 50 * w]).toBe(1);
+    expect(out[27 + 28 * w]).toBe(0);
+  });
+
+  it('ロゴの文字が横に長く並んでいても、両はしの字を消さない', () => {
+    // 5画素ごとに並ぶ文字（x 32〜67）。はしの字は胴の真ん中から離れている
+    const letter = (x: number, y: number) =>
+      y >= 40 && y <= 45 && x >= 32 && x <= 67 && (x - 32) % 5 < 4;
+    const img = shot(w, w, (x, y) => (letter(x, y) ? gray : paint(navy)(x, y)));
+    const small = maskOf(w, w, (x, y) => tee(x, y) && x >= 25 && x <= 74);
+    const out = dropBackground(img, small, true);
+    for (const x of [33, 48, 63]) expect(out[x + 42 * w]).toBe(1);
     expect(out[27 + 28 * w]).toBe(0);
   });
 
@@ -180,6 +192,20 @@ describe('模様づくりの計画', () => {
     expect(dist(plan.sleeve!.mean, BLACK)).toBeLessThan(15);
   });
 
+  it('胸に大きなプリントがあって袖が無地なら、袖から見本を取る', () => {
+    const NAVY: RGB = [28, 38, 80];
+    const GREEN: RGB = [40, 190, 180];
+    // 胴はプリントで埋まり、地は肩のあたりと、プリントのすき間に細く見える
+    const img = shot(100, 100, (x, y) =>
+      !tee(x, y) ? WHITE : x >= 30 && x <= 69 && y > 22 && x % 9 < 5 ? GREEN : NAVY,
+    );
+    const plan = planSwatches(img, maskOf(100, 100, tee), 'upper');
+    expect(dist(plan.body!.mean, NAVY)).toBeLessThan(15);
+    // ボーダーは袖にも柄があるので、胴から取る
+    const border = shot(100, 100, (x, y) => (!tee(x, y) ? WHITE : y % 9 < 5 ? GREEN : NAVY));
+    expect(planSwatches(border, maskOf(100, 100, tee), 'upper').body!.cx).toBeGreaterThan(30);
+  });
+
   it('切り抜きがなくても、写真の真ん中あたりから見本を取る', () => {
     const img = shot(60, 60, () => [90, 120, 80]);
     const plan = planSwatches(img, undefined, 'lower');
@@ -257,5 +283,33 @@ describe('すその暗いところ', () => {
   it('すそのリブのような横に長いものと、胸の暗いところは残す', () => {
     expect(run((_x, y) => y >= 94)[50 + 97 * W]).toBe(1);
     expect(run((x, y) => x >= 50 && x <= 53 && y >= 30 && y <= 50)[51 + 40 * W]).toBe(1);
+  });
+});
+
+describe('clothFill', () => {
+  // 左半分に服（赤と青のしま）、右半分は写っていない（まわりの色でぼかしてうめたあと）
+  const W = 64;
+  const tile = { width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4) };
+  for (let i = 0; i < 64; i++)
+    tile.data.set(i % 8 < 4 ? [200, 60, 60, 255] : [60, 60, 200, 255], i * 4);
+  const make = (fill: number[]) => {
+    const px = new Uint8ClampedArray(W * W * 4);
+    const empty = new Uint8Array(W * W);
+    for (let i = 0; i < W * W; i++) {
+      const x = i % W;
+      empty[i] = x >= 32 ? 1 : 0;
+      px.set(x < 32 ? tile.data.subarray((x % 8) * 4, (x % 8) * 4 + 4) : [...fill, 255], i * 4);
+    }
+    clothFill(px, W, W, empty, tile, (u, v) => [(u * W) / 8, (v * W) / 8]);
+    return (x: number) => [...px.subarray((20 * W + x) * 4, (20 * W + x) * 4 + 3)];
+  };
+  it('写っていないところに、生地の柄が続く', () => {
+    const at = make([130, 60, 130]);
+    expect(at(49)).toEqual([200, 60, 60]);
+    expect(at(53)).toEqual([60, 60, 200]);
+    expect(at(1)).toEqual([200, 60, 60]);
+  });
+  it('まわりの色が生地と大きく違うところ（別の布）は、うめない', () => {
+    expect(make([250, 250, 250])(49)).toEqual([250, 250, 250]);
   });
 });

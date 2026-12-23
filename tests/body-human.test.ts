@@ -464,13 +464,85 @@ describe('服の切り出し', () => {
       let clothTop = -Infinity;
       for (let i = 1; i < body.length; i += 3) clothTop = Math.max(clothTop, body[i]);
       height[neck] = top - clothTop;
+      if (neck !== 'collar') continue;
+      // シャツのえりの上のふちは、前から後ろへ上がる。首の横（肩の上）だけが角のように盛り上がらない
+      const at = [-Infinity, -Infinity, -Infinity]; // 前・横・後ろ
+      for (let i = 0; i < pos.length; i += 3) {
+        const c = Math.cos(Math.atan2(pos[i], pos[i + 2] - m.neckCz));
+        const k = c > 0.8 ? 0 : c < -0.8 ? 2 : Math.abs(c) < 0.3 ? 1 : -1;
+        if (k >= 0) at[k] = Math.max(at[k], pos[i + 1]);
+      }
+      expect(at[1]).toBeGreaterThan(at[0]);
+      expect(at[2]).toBeGreaterThan(at[1]);
     }
     // リブやふちの折り返しは低く、シャツのえり・立ちえり・フードは首に沿って立つ
     expect(height.crew).toBeLessThan(0.006);
     expect(height.plain).toBeLessThan(0.004);
-    expect(height.collar).toBeGreaterThan(0.01);
+    expect(height.collar).toBeGreaterThan(0.006);
+    expect(height.collar).toBeLessThan(0.024);
     expect(height.stand).toBeGreaterThan(0.01);
     expect(height.hood).toBeGreaterThan(0.015);
+  }, 60000);
+
+  it('写真の体型でも、長いスカートとワンピースは、ひざの下でふくらまず、前が割れない', async () => {
+    const h = await load();
+    const profile = { heightCm: 158, weightKg: 50, fit: 'womens' as const };
+    for (const warp of [true, false]) {
+      const fit = fitHuman(h, defaultScan(profile), profile, { warp });
+      const m = fit.marks;
+      const shapes: LookShape[] = [
+        { kind: 'skirt', length: 'long' },
+        { kind: 'dress', sleeve: 'long', length: 'long' },
+      ];
+      for (const shape of shapes) {
+        const name = `${shape.kind} ${warp}`;
+        const pos = garmentPieces(h, fit, shape).at(-1)!.geometry.getAttribute('position').array;
+        /** 高さ y の、横の太さ（半分）と、前のまん中・その左右 3cm ほどのところの z */
+        const at = (y: number) => {
+          let half = 0;
+          let mid = -Infinity;
+          let beside = -Infinity;
+          for (let i = 0; i < pos.length; i += 3) {
+            if (Math.abs(pos[i + 1] - y) > 0.012) continue;
+            const x = Math.abs(pos[i]);
+            half = Math.max(half, x);
+            if (x < 0.012) mid = Math.max(mid, pos[i + 2]);
+            else if (x > 0.02 && x < 0.04) beside = Math.max(beside, pos[i + 2]);
+          }
+          return { half, dent: beside - mid };
+        };
+        const top = m.crotchY - 0.06;
+        const hem = m.crotchY - 0.34;
+        for (let k = 0; k <= 8; k++) {
+          const y = top + ((hem - top) * k) / 8;
+          const line = at(top).half + ((at(hem).half - at(top).half) * k) / 8;
+          expect(at(y).half - line, `${name} ${k}`).toBeLessThan(0.006);
+          expect(at(y).dent, `${name} ${k}`).toBeLessThan(0.006);
+        }
+      }
+    }
+  }, 60000);
+
+  it('袖のない服は、わきに腕の布を残さず、肩先まで胴の布で作る', async () => {
+    const h = await load();
+    const profile = { heightCm: 158, weightKg: 50, fit: 'womens' as const };
+    for (const warp of [true, false]) {
+      const fit = fitHuman(h, defaultScan(profile), profile, { warp });
+      const m = fit.marks;
+      const shape: LookShape = { kind: 'top', sleeve: 'none', hem: 'normal', neck: 'crew' };
+      const geo = garmentPieces(h, fit, shape)[0].geometry;
+      // 袖の見本（group 2）は使わない
+      expect(geo.groups[2].count, `${warp}`).toBe(0);
+      // わきより下に、腕の軸より外の布がない
+      const pos = geo.getAttribute('position').array;
+      for (let i = 0; i < pos.length; i += 3) {
+        const y = pos[i + 1];
+        if (y > m.shoulderY - 0.06 || y < m.elbow[0][1]) continue;
+        const k = (m.shoulderY - y) / (m.shoulder[1][1] - m.elbow[1][1]);
+        const arm = m.shoulder[1][0] + (m.elbow[1][0] - m.shoulder[1][0]) * k;
+        expect(Math.abs(pos[i]), `${warp} ${y}`).toBeLessThan(Math.abs(arm) + 0.005);
+      }
+    }
   }, 60000);
 
   /** 向き（36 区切り）ごとの、軸からのいちばん外の距離。y0〜y1 の高さの点だけ */
@@ -774,4 +846,61 @@ describe('えりの形', () => {
       }
     }
   }, 60000);
+});
+
+it('立ちえりの前は、のどより外にある', async () => {
+  const h = await load();
+  const profile = { heightCm: 172, weightKg: 65, fit: 'mens' as const };
+  const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+  const pieces = garmentPieces(
+    h,
+    fit,
+    { kind: 'top', sleeve: 'long', hem: 'normal', neck: 'stand' },
+    {},
+    undefined,
+    { spec: FABRIC_SPECS.knit, seed: 1 },
+  );
+  // えりは首のまわりだけの、小さな部品
+  const collar = pieces
+    .map((p) => p.geometry.getAttribute('position').array as Float32Array)
+    .find((a) => yRange(a)[0] > 0.75)!;
+  const front = (a: Float32Array, y0: number, y1: number) => {
+    let z = -Infinity;
+    for (let i = 0; i < a.length; i += 3)
+      if (Math.abs(a[i]) < 0.006 && a[i + 1] > y0 && a[i + 1] < y1) z = Math.max(z, a[i + 2]);
+    return z;
+  };
+  const top = Math.min(yRange(collar)[1], fit.marks.chinY - 0.004);
+  expect(front(collar, top - 0.02, 1)).toBeGreaterThan(front(fit.body, top - 0.02, top));
+});
+
+it('シャツの上に着たコートの前は、腰のつなぎ目で段にならない', async () => {
+  const h = await load();
+  const profile = { heightCm: 190, weightKg: 70, fit: 'mens' as const };
+  const fit = fitHuman(h, defaultScan(profile), profile, { warp: false });
+  const cloth = { spec: FABRIC_SPECS.wool, seed: 1 };
+  const layers = new Layers(fit.marks.torsoCz);
+  const wear = (shape: LookShape) => garmentPieces(h, fit, shape, {}, layers, cloth);
+  wear({ kind: 'pants', length: 'full', width: 'regular' });
+  wear({ kind: 'top', sleeve: 'long', hem: 'normal', neck: 'collar' });
+  const coat = wear({
+    kind: 'outer',
+    sleeve: 'long',
+    length: 'middle',
+    neck: 'lapel',
+    puffy: false,
+  });
+  // 前のまん中の、つなぎ目のすぐ上（上の布）とすぐ下（下の布）の z
+  const cut = fit.marks.crotchY + 0.1;
+  const z = (y0: number, y1: number) => {
+    let v = -Infinity;
+    for (const p of coat) {
+      const pos = p.geometry.getAttribute('position');
+      for (const i of p.geometry.getIndex()!.array)
+        if (Math.abs(pos.getX(i)) < 0.004 && pos.getY(i) > y0 && pos.getY(i) < y1)
+          v = Math.max(v, pos.getZ(i));
+    }
+    return v;
+  };
+  expect(Math.abs(z(cut - 0.0005, cut + 0.005) - z(cut - 0.008, cut - 0.0015))).toBeLessThan(0.002);
 });

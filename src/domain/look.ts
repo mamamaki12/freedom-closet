@@ -208,7 +208,7 @@ export function lookShape(g: Pick<GarmentInfo, 'category' | 'subType'> & Cut): L
         };
       return {
         kind: 'pants',
-        width: has(s, /ワイド|ガウチョ|バギー|カーゴ/)
+        width: has(s, /ワイド|ガウチョ|バギー/)
           ? 'wide'
           : has(s, /スキニー|スリム|レギンス|スラックス/)
             ? 'slim'

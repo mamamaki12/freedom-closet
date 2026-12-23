@@ -92,6 +92,9 @@ export const FABRIC_LABELS: Record<Fabric, string> = {
 
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 export type Season = (typeof SEASONS)[number];
+/** その日の季節（3〜5月が春） */
+export const seasonOf = (d: Date): Season =>
+  (['winter', 'spring', 'summer', 'autumn'] as const)[Math.floor(((d.getMonth() + 1) % 12) / 3)];
 
 export const SEASON_LABELS: Record<Season, string> = {
   spring: '春',

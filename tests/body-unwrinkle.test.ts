@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flattenShading, pullToBase } from '../src/body/unwrinkle';
+import { dropFaintMarks, flattenShading, pullToBase } from '../src/body/unwrinkle';
 
 const W = 160;
 const H = 200;
@@ -252,5 +252,62 @@ describe('pullToBase（無地の服：残ったシワ・影を地の色へ寄せ
     expect(() =>
       pullToBase(new Uint8ClampedArray(W * H * 4), W, H, new Uint8Array(W * H)),
     ).not.toThrow();
+  });
+});
+
+describe('dropFaintMarks', () => {
+  const at = (px: Uint8ClampedArray, x: number, y: number) => luma(px, y * W + x);
+  it('無地の布に残った細い線と薄い跡は消し、ロゴとボタンは残す', () => {
+    const px = cloth(
+      [140, 138, 138],
+      () => 1,
+      0.01,
+      (x, y) => {
+        if (x === 30 && y > 20 && y < 90) return [70, 69, 69]; // 折り目の細い線
+        if (x > 100 && x < 120 && y > 20 && y < 40) return [120, 118, 118]; // 薄い跡
+        if (x > 60 && x < 90 && y > 100 && y < 120) return [250, 250, 250]; // 白いロゴ
+        if ((x - 120) ** 2 + (y - 150) ** 2 < 16) return [20, 20, 20]; // ボタン
+        return undefined;
+      },
+    );
+    dropFaintMarks(px, W, H, all());
+    const base = at(px, 10, 180);
+    expect(Math.abs(at(px, 30, 50) - base)).toBeLessThan(8);
+    expect(Math.abs(at(px, 110, 30) - base)).toBeLessThan(8);
+    expect(at(px, 75, 110)).toBeGreaterThan(240);
+    expect(at(px, 61, 101)).toBeGreaterThan(240);
+    expect(at(px, 120, 150)).toBeLessThan(30);
+  });
+
+  it('えりの内側から写りこんだタグの切れはしは消し、胸のロゴは残す', () => {
+    const px = cloth(
+      [230, 232, 238],
+      () => 1,
+      0.01,
+      (x, y) => {
+        if (Math.abs(x - W * 0.55) < 4 && Math.abs(y - H * 0.08) < 4) return [20, 20, 20];
+        if (Math.abs(x - W * 0.55) < 9 && Math.abs(y - H * 0.35) < 9) return [20, 20, 20];
+        return undefined;
+      },
+    );
+    dropFaintMarks(px, W, H, all(), { neck: 0.16 });
+    expect(at(px, Math.round(W * 0.55), Math.round(H * 0.08))).toBeGreaterThan(200);
+    expect(at(px, Math.round(W * 0.55), Math.round(H * 0.35))).toBeLessThan(40);
+  });
+
+  it('上着の前のまん中の、写真に写ったファスナーの線は消し、ボタンは残す', () => {
+    const px = cloth(
+      [30, 36, 48],
+      () => 1,
+      0.01,
+      (x, y) => {
+        if (Math.abs(x - W * 0.47) < 2 && y > H * 0.3 && y < H * 0.6) return [220, 220, 220];
+        if ((x - W * 0.5) ** 2 + (y - H * 0.8) ** 2 < 16) return [220, 220, 220];
+        return undefined;
+      },
+    );
+    dropFaintMarks(px, W, H, all(), { zip: 0.5 });
+    expect(at(px, Math.round(W * 0.47), Math.round(H * 0.45))).toBeLessThan(60);
+    expect(at(px, Math.round(W * 0.5), Math.round(H * 0.8))).toBeGreaterThan(180);
   });
 });

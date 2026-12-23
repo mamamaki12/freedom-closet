@@ -221,17 +221,16 @@ function surfaceOf(geo: THREE.BufferGeometry, minY: number, cz: number) {
     outward([NN[i * 3], NN[i * 3 + 1], NN[i * 3 + 2]], [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], cz);
   const SIG = 0.006;
   return (q: V3, h: number): { p: V3; n: V3 } => {
-    let best = -1;
-    let bd = Infinity;
     let w = 0;
     const c: V3 = [0, 0, 0];
     const nr: V3 = [0, 0, 0];
     for (const i of cand) {
-      const d = (P[i * 3] - q[0]) ** 2 + (P[i * 3 + 1] - q[1]) ** 2 + (P[i * 3 + 2] - q[2]) ** 2;
-      if (d < bd) {
-        bd = d;
-        best = i;
-      }
+      // ほとんどの頂点は高さだけで外れる（1点ごとに全部を調べるので、ここが速さを決める）
+      const y = P[i * 3 + 1] - q[1];
+      if (y > 3 * SIG || y < -3 * SIG) continue;
+      const x = P[i * 3] - q[0];
+      const z = P[i * 3 + 2] - q[2];
+      const d = x * x + y * y + z * z;
       if (d > 9 * SIG * SIG) continue;
       const k = Math.exp(-d / (2 * SIG * SIG));
       w += k;
@@ -241,13 +240,20 @@ function surfaceOf(geo: THREE.BufferGeometry, minY: number, cz: number) {
         nr[e] += m[e] * k;
       }
     }
-    if (best < 0) return { p: q, n: [0, 1, 0] };
     let v: V3;
     let n: V3;
     if (w > 1e-6) {
       v = [c[0] / w, c[1] / w, c[2] / w];
       n = unit(nr);
     } else {
+      // 近くに頂点がなければ、いちばん近い頂点
+      let best = -1;
+      let bd = Infinity;
+      for (const i of cand) {
+        const d = (P[i * 3] - q[0]) ** 2 + (P[i * 3 + 1] - q[1]) ** 2 + (P[i * 3 + 2] - q[2]) ** 2;
+        if (d < bd) [bd, best] = [d, i];
+      }
+      if (best < 0) return { p: q, n: [0, 1, 0] };
       v = [P[best * 3], P[best * 3 + 1], P[best * 3 + 2]];
       n = unit(normal(best));
     }
@@ -274,6 +280,8 @@ function neckRadius(body: Float32Array, use: (i: number) => boolean, cz: number)
     const a = Math.floor((psi / (2 * Math.PI)) * A) % A;
     r[b * A + a] = Math.max(r[b * A + a], Math.hypot(x, dz));
   }
+  // 頂点のないマス（あごのすぐ下など）は、すぐ下の太さを使う（0 のままだと、えりが首の中に入ってのどが前に出る）
+  for (let k = A; k < A * B; k++) r[k] ||= r[k - A];
   // まわり3マスの最大（体に刺さらないように）をとってから、ならす（えりの上のふちがぎざぎざにならないように）
   const near = (t: Float32Array, a: number, b: number, f: (v: number[]) => number) => {
     const v: number[] = [];
@@ -308,6 +316,8 @@ export interface CollarInput {
   /** 体（首の太さを測る）と、首・胴の頂点か */
   body: Float32Array;
   bodyUse: (i: number) => boolean;
+  /** あごの下の高さ（立ちえりの前は、これより上に出さない） */
+  chinY?: number;
   /** 生地の見本1枚の大きさ [横, 縦] */
   tile: [number, number];
   /** ふくらみ（ダウンなど）のときに厚くする倍率 */
@@ -338,7 +348,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   const M = rim.p.length;
   // 立ちえりは、ふちの小さな段（首の横の、面が切り口とほぼ平行なところ）を拾わず、なめらかに立てる
   // 折り返すえり・フードも同じ（V 字の先は、とがったまま残す）
-  if (kind === 'stand' || kind === 'lapel' || kind === 'hood' || kind === 'hood-in')
+  if (kind !== 'crew' && kind !== 'v' && kind !== 'plain')
     for (let pass = 0; pass < (kind === 'stand' ? 120 : 30); pass++) {
       const p0 = rim.p;
       rim.p = p0.map((v, j) => {
@@ -364,9 +374,9 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
     const s = rim.s[j];
     frames.push({ P, N, D, T, R, psi: rim.psi[j], sFront: Math.min(s, rim.total - s) });
   }
-  // ジャケットのえりは幅が広いので、ふちの小さな折れで断面の向きが1か所だけ変わると、そこが細く飛び出す。
+  // ジャケットとシャツのえりは幅が広いので、ふちの小さな折れで断面の向きが1か所だけ変わると、そこが細く飛び出す。
   // 向きをとなりとならす（V 字の先は、左右で向きが違うのでそのまま）
-  if (kind === 'lapel')
+  if (kind === 'lapel' || kind === 'collar')
     for (let pass = 0; pass < 20; pass++) {
       const d0 = frames.map((f) => f.D);
       frames.forEach((f, j) => {
@@ -389,6 +399,13 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
     return [f.R[0] * r, y, inp.cz + f.R[2] * r];
   };
   const front = (f: Frame) => Math.cos(f.psi); // 前 1、横 0、後ろ -1
+  /**
+   * シャツのえりと、上着の中のフードの、立ち上がる高さ（hs は、ふちが平らなときの高さ）。ふちは首の横（肩の上）で高くなるので、
+   * 同じ高さだけ立てると、そこが角のようにとがる。前から後ろへなだらかに上がる線にそろえる
+   */
+  const [frontY, backY] = [rim.p[0][1], rim.p[M >> 1][1]];
+  const evenLine = (f: Frame, hs: number) => lerp(frontY, backY, (1 - front(f)) / 2) + hs - f.P[1];
+  const evenTop = (f: Frame, hs: number) => clamp(evenLine(f, hs), hs * 0.45, hs * 1.5);
   const puff = inp.puffy ? 1.6 : 1;
 
   /** 断面（内側から外側へ）。ψ ごとに */
@@ -417,12 +434,21 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       // シャツのえり：台えり（首に沿って立つ）と羽（折り返して台えりをおおい、肩にのる）。
       // 前の端はとがって胸の上に下がる（えり先）
       gap = 0.0004;
+      const back = (f: Frame) => (1 - front(f)) / 2;
+      const base = (f: Frame) => lerp(frontY, backY, back(f)) + 0.0155;
+      // 首の横のふちが高くて、そこだけ盛り上がらないように、後ろへ行くほど線を上げる（本物のえりも後ろがいちばん高い）
+      const rise = clamp(
+        Math.max(...frames.map((f) => (f.P[1] + 0.007 - base(f)) / Math.max(0.3, back(f)))),
+        0,
+        0.016,
+      );
       section = (f) => {
         const fr = front(f);
         const tip = smooth((0.075 - f.sFront) / 0.06); // えり先に近いほど 1
         const hs = lerp(0.0165, 0.013, smooth((fr + 0.2) / 1.2));
         const L = lerp(0.009, 0.012, smooth((fr + 1) / 1.3)) + 0.026 * tip;
-        const S = standTop(f, hs, 0.003, 0.35);
+        const hh = clamp(evenLine(f, hs) + rise * back(f), 0.0065, 0.028);
+        const S = standTop(f, hh, 0.004, 0.35, lerp(0.5, 0.85, back(f)));
         const U = unit(sub(S, f.P));
         const F = add(add(S, f.R, 0.0022), Y, 0.0014);
         // えり先は、前のまん中から外へ開く
@@ -432,10 +458,10 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
           surf(add(add(f.P, f.D, d), side, open), h).p;
         return [
           onCloth(f, 0.002, -0.0006),
-          add(f.P, U, hs * 0.5),
+          add(f.P, U, hh * 0.5),
           S,
           F,
-          add(add(add(f.P, U, hs * 0.55), f.R, 0.0045), side, spread * 0.25),
+          add(add(add(f.P, U, hh * 0.55), f.R, 0.0045), side, spread * 0.25),
           // 羽は、開いた先の服の面にのせる（面からの浮きが足りないと、服にもぐってえりの形が見えない）
           leaf(0.0015, spread * 0.45, 0.0052),
           leaf(L * 0.55, spread * 0.75, 0.005),
@@ -507,7 +533,8 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
       // いちばん足りないところに合わせて、線全体を上げる
       const lift = clamp(Math.max(...frames.map((f) => f.P[1] + h * 0.45 - line(f))), 0, h * 0.7);
       section = (f) => {
-        const hh = clamp(line(f) + lift - f.P[1], h * 0.3, h * 2.6);
+        const chin = (inp.chinY ?? Infinity) - 0.006 + 0.03 * (1 - front(f));
+        const hh = clamp(Math.min(line(f) + lift, chin) - f.P[1], h * 0.3, h * 2.6);
         const S = standTop(f, hh, 0.007, 0.25, 0.85);
         const U = unit(sub(S, f.P));
         return [
@@ -536,7 +563,7 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
         const r = lerp(lerp(0.004, 0.006, tail), lerp(0.004, 0.013, tail), back);
         const L = lerp(0.01, 0.105, tail * back ** 1.5);
         const lift = lerp(lerp(0.002, 0.004, tail), 0.017, tail * back);
-        const S = standTop(f, hs, 0.005, 0.2);
+        const S = tail ? standTop(f, hs, 0.005, 0.2) : standTop(f, evenTop(f, hs), 0.005, 0.2, 0.3);
         const U = unit(sub(S, f.P));
         return [
           onCloth(f, 0.002, -0.0006),
@@ -591,7 +618,11 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   if (inp.outside) {
     const need = cols.map((c) => {
       let s = 1;
-      for (const p of c.pts) {
+      // 断面の点のあいだも調べる（中のフードが、点と点のあいだから突き出ないように）
+      const between = c.pts.flatMap((p, k) =>
+        k ? [0.33, 0.67].map((t) => add(c.pts[k - 1], sub(p, c.pts[k - 1]), t)) : [],
+      );
+      for (const p of [...c.pts, ...between]) {
         const o = inp.outside!(p[0], p[1], p[2]);
         const r = Math.hypot(p[0], p[2] - inp.cz);
         if (o > 0 && r > 1e-5) s = Math.max(s, (o + 0.0025) / r);
@@ -621,11 +652,38 @@ export function buildCollar(kind: Neck, inp: CollarInput): THREE.BufferGeometry 
   if (kind === 'collar') {
     const edge = (c: (typeof cols)[number]) => ({
       ...c,
-      pts: c.pts.map((p, k) => (k >= 5 ? surf(p, 0.0006).p : p)),
+      // 台えりは、前のまん中を少し越えて重ねる（すき間から首が白い線に見えないように）
+      pts: c.pts.map(
+        (p, k): V3 =>
+          k >= 5 ? surf(p, 0.0006).p : [-Math.sign(p[0] || 1) * 0.0012, p[1], p[2] - 0.0003],
+      ),
     });
     cols.unshift(edge(cols[0]));
     cols.push(edge(cols[cols.length - 1]));
   }
+  // 断面ごとの小さなずれが縦のひだやぎざぎざに見えるので、まわりの向きにならす（ふちの根もとは動かさない）。
+  // シャツのえりは前が切れているので、前のはしの断面と、服にのっている羽の先は動かさない
+  if (kind === 'stand' || kind === 'collar') {
+    const n = cols.length;
+    for (let pass = 0; pass < (open ? 25 : 60); pass++) {
+      const p0 = cols.map((c) => c.pts);
+      cols.forEach((c, j) => {
+        if (open && (j < 3 || j > n - 4)) return;
+        const a = p0[(j + 1) % n];
+        const b = p0[(j + n - 1) % n];
+        c.pts = c.pts.map((p, k) =>
+          k === 0 || (open && k > 5) ? p : add(add(p, sub(a[k], p), 0.25), sub(b[k], p), 0.25),
+        );
+      });
+    }
+  }
+  // 中のえりやフードを避けて外へ広げた分、えりの下のはしが服から浮くので、服の面に下ろし直す
+  if (kind === 'stand' && inp.outside)
+    for (const c of cols) {
+      const e = c.pts.length - 1;
+      c.pts[e - 1] = surf(c.pts[e - 1], 0.0035).p;
+      c.pts[e] = surf(c.pts[e], -0.0005).p;
+    }
   // 1周するえりは、はじめの断面を終わりにもう一度置く（模様の座標が 1 周ぶん進んだところで閉じる）
   if (!open) cols.push({ pts: cols[0].pts, s: rim.total });
   const K = cols[0].pts.length;

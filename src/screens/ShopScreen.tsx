@@ -192,7 +192,7 @@ export function ShopScreen({
               );
             })()}
             {(() => {
-              // 合わせられる手持ちの服は「手持ち6着と合わせられる」の1行にたたみ、押すと小さな写真と名前で全部見せる
+              // 合わせられる手持ちの服は「手持ち6着と合う」の1行にたたみ、押すと小さな写真と名前で全部見せる
               // （開いたままだと案ごとに2〜3行を使い、買い足しの画面がとても長くなるため）
               // 増えるコーデの数も、この1行の2段目に出す（説明文では繰り返さない）
               const matches = s.matchesWith.flatMap((id) => byId.get(id) ?? []);
@@ -210,7 +210,7 @@ export function ShopScreen({
                     </span>
                     <span className="grow matches-text">
                       <span>
-                        手持ち<strong>{matches.length}着</strong>と合わせられる
+                        手持ち<strong>{matches.length}着</strong>と合う
                       </span>
                       {gain && <span className="matches-gain">{gain}</span>}
                     </span>
