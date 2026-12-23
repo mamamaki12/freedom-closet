@@ -75,6 +75,31 @@ describe('suggestOutfitsLocal', () => {
     expect(new Set(shoes).size).toBeGreaterThan(1);
   });
 
+  it('寒い日の薄い上着は、冬の上着があれば出さない', () => {
+    const closet = [
+      g({ id: 't1', category: 'tops', color: 'white', subType: 'ニット', seasons: ['winter'] }),
+      g({ id: 't2', category: 'tops', color: 'gray', subType: 'スウェット', seasons: ['winter'] }),
+      g({ id: 't3', category: 'tops', color: 'navy', subType: 'パーカー', seasons: ['winter'] }),
+      g({ id: 'b1', category: 'bottoms', color: 'black', subType: 'スラックス', seasons: [] }),
+      g({ id: 'b2', category: 'bottoms', color: 'navy', subType: 'デニム', seasons: [] }),
+      g({ id: 'coat', category: 'outer', color: 'gray', subType: 'コート', seasons: ['winter'] }),
+      g({
+        id: 'thin',
+        category: 'outer',
+        color: 'navy',
+        subType: 'カーディガン',
+        seasons: ['spring'],
+      }),
+    ];
+    const res = suggestOutfitsLocal(
+      closet,
+      { mustInclude: [], purpose: 'everyday', temperatureC: 6 },
+      [],
+    );
+    expect(res).toHaveLength(3);
+    for (const o of res) expect(o.garmentIds).toContain('coat');
+  });
+
   it('寒い日のサンダルや、真夏のブーツは、ほかに靴があれば出さない', () => {
     const shoes = [
       g({ id: 's2', category: 'shoes', color: 'beige', subType: 'サンダル', seasons: ['summer'] }),
@@ -282,5 +307,33 @@ describe('目的と使いたい服', () => {
     expect(res).toHaveLength(3);
     // 直す前は 10 秒以上。遅い計算機でも余裕のある上限にする
     expect(performance.now() - t).toBeLessThan(3000);
+  });
+});
+
+describe('案どうしで同じことを言わない・目的に合う靴', () => {
+  it('体型からのひとことは、3案のうち1回だけ出す', () => {
+    const out = suggestOutfitsLocal(
+      closet,
+      { mustInclude: [], temperatureC: 22, purpose: 'everyday' },
+      [],
+      { heightCm: 160, fit: 'mens' },
+    );
+    expect(out).toHaveLength(3);
+    const said = out.filter((o) => o.explanation.some((t) => /腰の位置を高く/.test(t)));
+    expect(said).toHaveLength(1);
+  });
+
+  it('アウトドアでは、サンダルよりスニーカーをすすめる', () => {
+    const shoes = [
+      g({ id: 'sandal', category: 'shoes', color: 'black', subType: 'サンダル' }),
+      g({ id: 'sneaker', category: 'shoes', color: 'black', subType: 'スニーカー' }),
+    ];
+    const clothes = closet.filter((x) => x.category !== 'shoes');
+    const out = suggestOutfitsLocal(
+      [...clothes, ...shoes],
+      { mustInclude: [], temperatureC: 28, purpose: 'outdoor' },
+      [],
+    );
+    expect(out.map((o) => o.garmentIds.includes('sandal'))).toEqual([false, false, false]);
   });
 });

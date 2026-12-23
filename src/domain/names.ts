@@ -52,5 +52,6 @@ export function garmentNameParts(g: Pick<GarmentInfo, 'subType' | 'pattern'>): s
   return isPatterned(g) ? [PATTERN_SHORT[g.pattern!], g.subType] : nameParts(g.subType);
 }
 
-/** 1行（1つの切れ目の中）に入れるには長い名前か。カーディガン など6文字以上 */
-export const isLongName = (parts: string[]): boolean => parts.some((p) => p.length >= 6);
+/** 1行（1つの切れ目の中）に入れるには長い名前か。カーディガン など6文字以上（幅がせまいときは5文字以上） */
+export const isLongName = (parts: string[], tight = false): boolean =>
+  parts.some((p) => p.length >= (tight ? 5 : 6));

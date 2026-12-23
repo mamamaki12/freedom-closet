@@ -33,6 +33,18 @@ describe('suggestPurchasesLocal', () => {
     expect(new Set(kinds).size).toBe(kinds.length);
     expect(res.some((s) => s.category === 'bottoms')).toBe(true);
   });
+  it('今の季節に着られる服を先に出す', () => {
+    const at = (month: number) =>
+      suggestPurchasesLocal(closet, { avoidColors: [] }, [], {}, new Date(2026, month - 1, 15));
+    const summerOnly = /Tシャツ|ショートパンツ|ポロシャツ/;
+    expect(
+      at(1)
+        .slice(0, 4)
+        .some((s) => summerOnly.test(s.subType)),
+    ).toBe(false);
+    expect(at(7).some((s) => /ダウン|ニット/.test(s.subType))).toBe(false);
+    for (const month of [1, 4, 7, 10]) expect(at(month)).toHaveLength(5);
+  });
   it('説明文には数を書かない（増えるコーデの数・合わせられる服の数は画面で別に出す）', () => {
     const res = suggestPurchasesLocal(closet, { avoidColors: [] }, []);
     for (const s of res) expect(s.reason).not.toMatch(/[0-9０-９]/);

@@ -80,6 +80,14 @@ describe('着た記録', () => {
       'worn-60',
     ]);
   });
+  it('しばらく着ていない服に、今の季節に着ない服は入れない', () => {
+    const garments = [
+      { ...garment('summer', 200), seasons: ['summer' as const] },
+      { ...garment('autumn', 200), seasons: ['autumn' as const, 'winter' as const] },
+    ];
+    const wears = [{ day: '2026-10-29', garmentIds: ['x'], at: 0 }];
+    expect(idleGarments(garments, wears, now).map((g) => g.id)).toEqual(['autumn']);
+  });
   it('sinceAddedLabel は登録からの長さ', () => {
     const ago = (d: number) => now.getTime() - d * 86_400_000;
     expect(sinceAddedLabel(ago(0), now)).toBe('登録したばかり');

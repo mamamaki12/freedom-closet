@@ -3,6 +3,7 @@ import { ArrowLeft, CalendarCheck, Check, HelpCircle, Sparkles, Trash2 } from 'l
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../components/common';
 import { BtnText, ICON } from '../components/icons';
+import { useArmed } from '../components/useArmed';
 import { CATEGORY_LABELS, toInfo, type Garment, type WearRecord } from '../domain/types';
 import { wearSummaryLine } from '../domain/wear';
 import { GarmentEditor, type Draft } from './GarmentEditor';
@@ -42,7 +43,7 @@ export function EditGarment({
     return () => onUnsaved(undefined);
   }, [changed, onUnsaved]);
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useArmed();
   const [error, setError] = useState<string>();
 
   async function run(action: () => Promise<void>) {

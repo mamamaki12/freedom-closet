@@ -703,6 +703,8 @@ export interface Fitted {
   body: Float32Array;
   tights: Float32Array;
   skirt: Float32Array;
+  /** スカートの頂点の、体型に合わせる前の、胴の軸のまわりの向き（前 0）。左右の脚の変形が混ざる前のならび */
+  skirtAngle: Float32Array;
   aux: { body: Aux; tights: Aux; skirt: Aux };
   marks: Marks;
 }
@@ -1160,6 +1162,9 @@ export function fitHuman(
     body: b.pos,
     tights: t.pos,
     skirt: k.pos,
+    skirtAngle: Float32Array.from({ length: skirt.length / 3 }, (_, i) =>
+      Math.atan2(skirt[i * 3], skirt[i * 3 + 2] - marks.torsoCz(skirt[i * 3 + 1])),
+    ),
     aux: { body: b.aux, tights: t.aux, skirt: k.aux },
     marks,
   };

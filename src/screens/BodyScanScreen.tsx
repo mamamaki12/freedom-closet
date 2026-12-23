@@ -33,10 +33,13 @@ const GUIDE: Record<Exclude<Step, 'done'>, { title: string; tips: string[] }> = 
 export function BodyScanScreen({
   profile,
   onSave,
+  onUnsaved,
   onClose,
 }: {
   profile: Profile;
   onSave: (scan: BodyScan) => void;
+  /** 読み取った体型をまだ保存していないときの確認の文（なければ undefined） */
+  onUnsaved: (message?: string) => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState<Step>('front');
@@ -46,6 +49,14 @@ export function BodyScanScreen({
   const [scan, setScan] = useState<BodyScan>();
   const [loose, setLoose] = useState(false);
   const scale = useMemo(() => bodyShape(profile).scale, [profile]);
+
+  const unsaved = !!front || !!scan;
+  useEffect(() => {
+    onUnsaved(
+      unsaved ? '写真から読み取った体型を、まだ保存していません。離れると消えます。' : undefined,
+    );
+    return () => onUnsaved(undefined);
+  }, [unsaved, onUnsaved]);
 
   // 写真を撮っている間に、読み取りの部品とモデル（約9MB）のダウンロードを進めておく
   useEffect(() => {
@@ -130,7 +141,7 @@ export function BodyScanScreen({
               読み取り中…（初めてのときは、読み取りの準備に少し時間がかかります）
             </p>
           ) : (
-            <PhotoPickers onPick={read} />
+            <PhotoPickers onPick={read} single />
           )}
           {error && <p className="error">{error}</p>}
           {step === 'side' && !busy && (

@@ -72,6 +72,8 @@ type Sheet =
 export function App() {
   const [tab, setTab] = useState<Tab>('closet');
   const [garments, setGarments] = useState<Garment[]>([]);
+  /** 保存データを読み終えたか（読む前に「まずは服を登録しましょう」が一瞬出ないように） */
+  const [loaded, setLoaded] = useState(false);
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [wears, setWears] = useState<WearRecord[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -82,6 +84,13 @@ export function App() {
   /** 体の写真から作った体型（数字だけ）。外には送らない */
   const [bodyScan, setBodyScan] = useState<BodyScan | undefined>(loadBodyScan);
   const [notice, setNotice] = useState<string>();
+  /** 今日の日付。開いたまま日をまたいだら、もどってきたときに変える（昨日の気温・着た記録・案が残らないように） */
+  const [day, setDay] = useState(() => dayKey(new Date()));
+  useEffect(() => {
+    const check = () => setDay(dayKey(new Date()));
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
   /** かぶせた画面に、離れると消えるもの（登録中の写真・直しかけの内容）があるときの確認の文 */
   const unsaved = useRef<string>(undefined);
   const setUnsaved = useCallback((message?: string) => void (unsaved.current = message), []);
@@ -110,7 +119,9 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    reload().catch((e) => setNotice(`保存データを読み込めませんでした（${errorMessage(e)}）`));
+    reload()
+      .catch((e) => setNotice(`保存データを読み込めませんでした（${errorMessage(e)}）`))
+      .finally(() => setLoaded(true));
   }, [reload]);
 
   // 袖と丈を写真から見る前に登録した服（と、名前を直した服）は、手の空いたときに見ておく。
@@ -221,10 +232,20 @@ export function App() {
 
   // 「今日はこれ」。1日1件で、同じ日にもう一度押したら上書き、null なら取り消し
   const wearToday = async (o: Outfit | null) => {
-    const day = dayKey(new Date());
-    if (o) await db.saveWear({ day, garmentIds: o.garmentIds, outfitKey: o.key, at: Date.now() });
-    else await db.deleteWear(day);
-    await reload();
+    const at = new Date();
+    try {
+      if (o)
+        await db.saveWear({
+          day: dayKey(at),
+          garmentIds: o.garmentIds,
+          outfitKey: o.key,
+          at: at.getTime(),
+        });
+      else await db.deleteWear(dayKey(at));
+      await reload();
+    } catch (e) {
+      setNotice(`記録できませんでした（${errorMessage(e)}）`);
+    }
   };
 
   return (
@@ -233,7 +254,11 @@ export function App() {
       style={undoLift ? ({ '--undo-lift': `${undoLift}px` } as CSSProperties) : undefined}
     >
       <header className="top">
-        <h1>洋服選びからの解放</h1>
+        <h1>
+          洋服選びからの
+          <wbr />
+          解放
+        </h1>
         <span className="badge with-icon">
           {ai.id === 'claude' ? (
             <Cloud size={14} aria-hidden />
@@ -259,7 +284,7 @@ export function App() {
       )}
       <main>
         {/* ほかの画面を見ている間も残しておき、もどったときに絞り込みと見ていた位置をそのままにする */}
-        <div hidden={view !== 'closet'}>
+        <div hidden={view !== 'closet' || !loaded}>
           <ClosetScreen
             garments={garments}
             wears={wears}
@@ -340,7 +365,8 @@ export function App() {
         ) : sheet?.kind === 'body-scan' ? (
           <BodyScanScreen
             profile={profile}
-            onClose={() => setSheet(null)}
+            onUnsaved={setUnsaved}
+            onClose={() => leaveSheet(() => setSheet(null))}
             onSave={(scan) => {
               setBodyScan(scan);
               saveBodyScan(scan);
@@ -349,7 +375,7 @@ export function App() {
           />
         ) : tab === 'outfit' ? (
           <OutfitScreen
-            key={styleWith.n}
+            key={`${day}-${styleWith.n}`}
             ai={ai}
             profile={profile}
             bodyScan={bodyScan}
@@ -362,9 +388,13 @@ export function App() {
             onFeedback={async (f) => {
               const current = feedback.find((x) => x.outfitKey === f.outfitKey);
               // 同じ評価をもう一度押したら取り消す
-              if (current && current.liked === f.liked) await db.deleteFeedback(f.outfitKey);
-              else await db.saveFeedback(f);
-              await reload();
+              try {
+                if (current && current.liked === f.liked) await db.deleteFeedback(f.outfitKey);
+                else await db.saveFeedback(f);
+                await reload();
+              } catch (e) {
+                setNotice(`記録できませんでした（${errorMessage(e)}）`);
+              }
             }}
           />
         ) : tab === 'shop' ? (

@@ -7,16 +7,17 @@ import type { Profile } from '../domain/profile';
 import { isPatterned, type Garment } from '../domain/types';
 import { buildBody, buildGarment, Layers, prepareFigure, THREE, type Paint } from './model3d';
 import { garmentMatte } from './cutout';
-import { alignGrid } from './align';
+import { alignGrid, gridAt } from './align';
 import type { SwatchMatch } from './garments';
 import { loadShoe } from './shoe';
 import { Sway } from './sway';
 import { FABRIC_SPECS, fabricOf } from './fabric';
 import { seedOf } from './drape';
 import { patternTilt, plainCloth, seamlessTile, softenWrinkles } from './tile';
-import { flattenShading, pullToBase, SWATCH_PASSES } from './unwrinkle';
+import { dropFaintMarks, flattenShading, pullToBase, SWATCH_PASSES } from './unwrinkle';
 import {
   boxBlur,
+  clothFill,
   columnSpans,
   dropBackground,
   dropHemGaps,
@@ -77,7 +78,7 @@ const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
 export async function garmentTextures(
   photo: Blob,
   color: string,
-  opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck; solid?: boolean } = {},
+  opts: { kind?: PhotoKind; matte?: boolean; neck?: Neck; solid?: boolean; outer?: boolean } = {},
 ): Promise<Omit<Paint, 'color'>> {
   const kind = opts.kind ?? 'upper';
   const shadingRange = opts.solid ? SOLID_SHADING_RANGE : PATTERNED_SHADING_RANGE;
@@ -126,6 +127,8 @@ export async function garmentTextures(
   wctx.imageSmoothingQuality = 'high';
   /** 列ごとの、服が写っている上端と下端（1枚貼る用に、この間を枠の高さいっぱいに伸ばした） */
   let spans: [Float32Array, Float32Array] | undefined;
+  /** 柄のある服の、写真に服が写っていないところ（1枚貼る用の画素ごと） */
+  let empty: Uint8Array | undefined;
   if (ok) {
     // 切り抜きのふちには背景が 1 画素ほどまざるので、少し内側で切る
     const edge = erode(mask!, w, h, 1);
@@ -140,7 +143,9 @@ export async function garmentTextures(
     // すその丸みやえりのくぼみで空く部分が出ないようにする。
     // ただし、服の高さの 4 分の 3 より短い列（ワンピースのすその広がり・袖）は伸ばさない（模様が縦に流れて見えるため）。
     // 空いたところは、あとでまわりの服の色で埋める
-    const [rawTop, bottom] = columnSpans(mask!, w, x0, x1, y0, y1);
+    const [rawTop] = columnSpans(mask!, w, x0, x1, y0, y1);
+    // 下端は、背景を外す前の切り抜きで測る（外したときに裾が欠けると、となりの列と伸ばし方が変わり、ロゴの字がずれるため）
+    const [, bottom] = columnSpans(outline!, w, x0, x1, y0, y1);
     // 上に着る服は、首のところ（えり・ハンガー・えりぐりから見える裏）を肩の線で切る
     const top = kind === 'upper' ? shoulderTop(rawTop, plan.bodyU) : rawTop;
     spans = [top, bottom];
@@ -169,8 +174,14 @@ export async function garmentTextures(
       for (let i = 0; i < onCloth.length; i++) if (!onCloth[i]) data.data[i * 4 + 3] = 0;
     }
     // 無地の服には柄がないので、残った大きな影・シワ・ハイライトは、地の色の濃淡として地の色へ寄せる
-    if (opts.solid)
+    if (opts.solid) {
       pullToBase(data.data, whole.width, whole.height, onCloth, { scale: 2, darkTol: 1.4 });
+      dropFaintMarks(data.data, whole.width, whole.height, onCloth, {
+        neck: kind === 'upper' ? 0.16 : 0,
+        zip: opts.outer ? (plan.bodyU[0] + plan.bodyU[1]) / 2 : undefined,
+      });
+    }
+    if (!opts.solid) empty = onCloth.map((v) => 1 - v);
     pushPullFill(data.data, whole.width, whole.height);
     wctx.putImageData(data, 0, 0);
   } else {
@@ -253,12 +264,20 @@ export async function garmentTextures(
   };
   await breathe();
   const swatch = swatchOf(bodySq);
+  // 無地の服は、胴（写真を1枚貼る）と袖・えり（見本を敷き詰める）が同じ色になるように、見本の色を胴の色へそろえる
+  // （写真の明るいところから見本を取ると、袖ぐりを境に色が変わって、エプロンを重ねたように見える）
+  const shift =
+    ok && opts.solid ? matchTone(swatch.canvas, swatch.tile, wctx, plan.bodyU) : [0, 0, 0];
   await breathe();
   const sleeve = sleeveSq ? swatchOf(sleeveSq) : undefined;
   bmp.close();
   // 3Dでえりを作る服は、写真のえりのところ（首のまわり）を生地の模様でうめる。
   // 写真のえりが胸に写ったまま、3Dのえりと二重に見えないように
-  const depth = opts.neck ? COLLAR_DEPTH[opts.neck] : undefined;
+  /** えりの下の胸が、生地の見本と同じ布か */
+  let plainNeck = false;
+  const base = opts.neck ? COLLAR_DEPTH[opts.neck] : undefined;
+  // 無地のえり付きは、前立てとボタンも3Dで描くので、写真に写った前立ての開きも深めにうめる
+  const depth = base && opts.solid && opts.neck === 'collar' ? { ...base, center: 0.36 } : base;
   if (ok && depth) {
     const W = whole.width;
     const H = whole.height;
@@ -312,6 +331,7 @@ export async function garmentTextures(
         ...[0, 1, 2].map((c) => below[c] / Math.max(1, below[3]) - mean[c] / Math.max(1, mean[3])),
       );
       if (off > 150) seed.fill(0);
+      else plainNeck = true;
       const tags = boxBlur(Float32Array.from(hangingTags(wd, pd, seed, region)), W, H, 2);
       for (let i = 0; i < W * H; i++) {
         const a = Math.max(seed[i], tags[i]);
@@ -364,6 +384,34 @@ export async function garmentTextures(
         plan.bodyU,
       ),
     };
+    if (empty) {
+      await breathe();
+      const { grid } = swatchMatch;
+      const img = wctx.getImageData(0, 0, whole.width, whole.height);
+      // 柄のシャツは、写真に写ったえり先が3Dのえりの下にのぞくので、そこも柄をそろえてうめる
+      let cover: Float32Array | undefined;
+      if (opts.neck === 'collar' && plainNeck) {
+        const [W, H] = [whole.width, whole.height];
+        const cx = ((plan.bodyU[0] + plan.bodyU[1]) / 2) * W;
+        const reach = ((plan.bodyU[1] - plan.bodyU[0]) / 2) * W * 0.62;
+        cover = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) {
+          const u = Math.abs((i % W) - cx) / reach;
+          const d = 0.34 * Math.sqrt(Math.max(0, 1 - u * u)) - Math.floor(i / W) / H;
+          cover[i] = Math.min(1, Math.max(0, d / 0.03));
+        }
+      }
+      clothFill(
+        img.data,
+        whole.width,
+        whole.height,
+        empty,
+        swatch.tile,
+        (u, v) => gridAt(grid!, u, v),
+        cover,
+      );
+      wctx.putImageData(img, 0, 0);
+    }
   }
   // 地の色：生地の見本の平均（背景は除く）
   const hex = (c: number[]) =>
@@ -374,7 +422,7 @@ export async function garmentTextures(
           .padStart(2, '0'),
       )
       .join('')}`;
-  const tone = ok && bodySq.mean ? hex(bodySq.mean) : undefined;
+  const tone = ok && bodySq.mean ? hex(bodySq.mean.map((v, c) => v + shift[c])) : undefined;
   const tex = (c: HTMLCanvasElement) => {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -395,6 +443,32 @@ export async function garmentTextures(
     highNeck:
       !!outline && kind === 'upper' && neckHeight(outline, w, plan.box, plan.bodyU) > HIGH_NECK,
   };
+}
+
+/** 見本の平均の色を、1枚貼る用の写真の胴の色（中央値）へそろえる。ずらした量を返す（ちがいすぎる色は、別の生地なのでそのまま） */
+function matchTone(
+  canvas: HTMLCanvasElement,
+  tile: { data: Uint8ClampedArray },
+  whole: CanvasRenderingContext2D,
+  [u0, u1]: [number, number],
+): number[] {
+  const { width: W, height: H } = whole.canvas;
+  const x = Math.floor(u0 * W);
+  const cloth = whole.getImageData(x, H * 0.2, Math.max(1, Math.ceil(u1 * W) - x), H * 0.6).data;
+  const mid = (d: ArrayLike<number>, c: number) => {
+    const v = new Uint8Array(d.length / 4);
+    for (let i = 0; i < v.length; i++) v[i] = d[i * 4 + c];
+    return v.sort()[v.length >> 1];
+  };
+  const by = [0, 1, 2].map((c) => mid(cloth, c) - mid(tile.data, c));
+  if (Math.hypot(...by) > 70) return [0, 0, 0];
+  const d = tile.data;
+  for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] += by[i % 4];
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(canvas.width, canvas.height);
+  img.data.set(d);
+  ctx.putImageData(img, 0, 0);
+  return by;
 }
 
 /**
@@ -554,9 +628,17 @@ function paintFor(g: Garment): Promise<Paint> {
       g.category === 'shoes' ? 'shoes' : g.category === 'bottoms' ? 'lower' : 'upper';
     const shape = lookShape(g);
     const neck = 'neck' in shape ? shape.neck : undefined;
-    p = garmentTextures(g.photo, color, { kind, neck, solid: !isPatterned(g) }).catch(() => ({}));
+    p = garmentTextures(g.photo, color, {
+      kind,
+      neck,
+      solid: !isPatterned(g),
+      outer: g.category === 'outer',
+    }).catch(() => ({}));
     paints.set(g.photo, p);
   }
+  const look = lookShape(g);
+  const buttons =
+    (look.kind === 'top' || look.kind === 'dress') && look.neck === 'collar' && !isPatterned(g);
   // 素材ごとの光り方・しわ。しわの形は服ごとに決まった乱数で、開くたびに同じになる
   return p.then((t) => ({
     ...t,
@@ -564,6 +646,7 @@ function paintFor(g: Garment): Promise<Paint> {
     cloth: FABRIC_SPECS[fabricOf(g)],
     seed: seedOf(g.id),
     pleats: /プリーツ/.test(g.subType),
+    placket: buttons ? (/ポロ/.test(g.subType) ? 'half' : 'full') : undefined,
   }));
 }
 

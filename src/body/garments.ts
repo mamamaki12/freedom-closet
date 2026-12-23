@@ -802,7 +802,7 @@ function bridgeSlices(
 /**
  * 大きく動かした頂点を、まわりの（動かしていない）頂点のあいだに膜を張るようにならす。
  * くぼみの壁を外へ押し出すと、壁の面どうしが重なって裏返ることがあるので、それをほどく。
- * 体（ゆとりをつけた面）より内側には戻さない。
+ * 体（ゆとりをつけた面）より内側には戻さない（give を渡すと、その分だけ戻してよい）。
  */
 function relax(
   p: Float32Array,
@@ -810,12 +810,13 @@ function relax(
   nb: { start: Int32Array; adj: Int32Array },
   axis: (y: number) => [number, number],
   times: number,
+  give = 0,
 ) {
   if (!verts.length) return;
   const floor = new Float32Array(verts.length);
   verts.forEach((i, q) => {
     const [cx, cz] = axis(p[i * 3 + 1]);
-    floor[q] = Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz);
+    floor[q] = Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz) - give;
   });
   const next = new Float32Array(verts.length * 3);
   for (let t = 0; t < times; t++) {
@@ -1235,7 +1236,7 @@ const NECKLINE: Record<
     default: { drop: 0.008, open: 0 },
     plain: { drop: 0.012, open: 0.003 },
     v: { drop: 0.055, open: 0, v: true },
-    collar: { drop: -0.004, open: -0.006, back: 0.016 },
+    collar: { drop: -0.004, open: -0.003, back: 0.01 },
     stand: { drop: -0.006, open: -0.008, back: 0.014 },
     hood: { drop: 0.01, open: 0 },
     'hood-in': { drop: 0.01, open: 0 },
@@ -1369,7 +1370,7 @@ function upperPiece(
     const web: [number, number][] = [];
     for (let i = 0; i < pos.length / 3; i++) {
       const w =
-        smooth((pos[i * 3 + 1] - m.chestY + 0.07) / 0.04) *
+        smooth((pos[i * 3 + 1] - m.chestY + 0.16) / 0.13) *
         smooth((0.32 - aux.armK[i]) / 0.3) *
         smooth((0.85 - nrm[i * 3 + 1]) / 0.4) *
         (1 - smooth(neckWeight(mesh, i) / 0.3));
@@ -1432,16 +1433,14 @@ function upperPiece(
       if (!isArm(i)) c = Math.min(c, at[i * 3 + 1] - (opts.cutY ?? opts.hemY));
       const k = aux.armK[i];
       if (sleeve > 0.1) return k >= 0 ? Math.min(c, sleeve - k) : c;
-      // 袖なし：肩先からわきの下へ、少し内にかたむけてまっすぐ切る（腕に直角に切ると、短い袖のように残る）
-      const x = Math.abs(pos[i * 3]);
-      const up = pos[i * 3 + 1] - m.shoulderY;
-      const s = m.shoulder[pos[i * 3] < 0 ? 0 : 1];
-      // わきの下より下は急に内へ（腕の内側に布を残さない）。胴に近い点は残す（わきに穴をあけない）
-      const w = mesh.parts[i * 4 + 1];
-      const arm = smooth((w - 0.1) / 0.5);
-      const edge = Math.abs(s[0]) + 0.012 + up * 0.25;
-      if (w > 0.05) return Math.min(c, edge + lerp(0.015, Math.min(0, up + 0.045) * 1.5, arm) - x);
-      return up > -0.1 && x > Math.abs(s[0]) - 0.04 ? Math.min(c, 0.01) : c;
+      // 袖なし：腕の骨の重みがまん中くらいのところで切る。重みは肩先からわきの下までなめらかに変わるので、
+      // 位置で切るより袖ぐりの線がなめらかになり、わきにぎざぎざやひらひらが残らない。
+      // ゆとりの大きいベストは、わきで布が折れ重なりやすいので少し内側で切り、上へ行くほど肩先までのせる
+      const edge =
+        opts.ease < 0.024
+          ? 0.6
+          : lerp(0.4, 0.62, smooth((pos[i * 3 + 1] - m.shoulderY + 0.025) / 0.04));
+      return Math.min(c, (edge - mesh.parts[i * 4 + 1]) * 0.06);
     },
     ease: (i, up) => {
       const y = pos[i * 3 + 1];
@@ -1475,7 +1474,8 @@ function upperPiece(
     // 腕か（骨の重み）・前か（胴の軸より前）・左か。袖は左右で別に測る。
     // 背中は写真の裏返しではなく生地の見本にする（前のプリントやボタンが背中に出ないように）
     fields: [
-      (i) => mesh.parts[i * 4 + 1] - 0.5,
+      // 袖のない服は、肩先まで胴の布のまま（袖の見本を当てると、肩先のまわりで模様が放射状に伸びる）
+      (i) => (sleeve > 0.1 ? mesh.parts[i * 4 + 1] - 0.5 : -1),
       // 前か背中かは、垂らしたあとの服の位置で分ける（股の下の面は、垂らすと前後が入れかわることがある）
       (i, at) => at[i * 3 + 2] - m.torsoCz(at[i * 3 + 1]),
       (i) => pos[i * 3],
@@ -1505,7 +1505,7 @@ function upperPiece(
           const lower = verts.filter((i) => pos[i * 3 + 1] < m.chestY - 0.02);
           const floor = lower.map((i) => {
             const [cx, cz] = axis(p[i * 3 + 1]);
-            return Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz);
+            return Math.hypot(p[i * 3] - cx, p[i * 3 + 2] - cz) - opts.ease * 0.4;
           });
           const moved = bridgeSlices(p, verts, axis, 0.995);
           relax(p, moved, nb, axis, 12);
@@ -1518,9 +1518,37 @@ function upperPiece(
             0.985,
             0.002,
           );
+          // 胸の下の面は下を向いていて頂点の高さがつまっているので、外へ出しただけだと横に筋が残る。
+          // そこを膜のように張り直し、胸の先のとがりは、ゆとりの一部を使って丸める
+          const give = opts.ease * 0.4;
+          const bust = verts.filter(
+            (i) =>
+              Math.abs(pos[i * 3 + 1] - m.chestY + 0.07) < 0.06 &&
+              pos[i * 3 + 2] > m.torsoCz(pos[i * 3 + 1]) + 0.02,
+          );
+          relax(p, bust, nb, axis, 30, give);
           // 輪切りごとの橋渡し・垂らしと、おなかの凹凸で横にできた段を、上下になだらかにつなぐ
           smoothVertical(p, lower, nb, axis, floor, 40);
           hangFromShoulder(p);
+          // 袖のない服は、わきの下で腕より外へふくらませない（厚いベストの帯が、腕の前をふさがないように）
+          if (sleeve < 0.1)
+            for (let i = 0; i < pos.length / 3; i++) {
+              if (mesh.parts[i * 4 + 1] > 0.7) continue;
+              const side = p[i * 3] < 0 ? 0 : 1;
+              const ax = m.armAxis[side];
+              const y = p[i * 3 + 1];
+              const [q, d] = y > ax.e[1] ? [ax.s, ax.d1] : [ax.e, ax.d2];
+              const arm = Math.abs(q[0] + (d[0] * (y - q[1])) / Math.min(-0.2, d[1]));
+              // 肩に近いところは、そのまま
+              const near = 1 - smooth((m.shoulderY - y - 0.015) / 0.025);
+              // 体が太くて腕に近い体型でも、下着より内側へは入れない
+              const limit = Math.max(
+                arm - (opts.puffy ? 0.014 : 0.006) + 0.05 * near,
+                Math.abs(pos[i * 3]) + 0.004,
+              );
+              const x = Math.abs(p[i * 3]);
+              if (x > limit) p[i * 3] *= limit / x;
+            }
         }
       : undefined,
     photoRect: opts.photoRect,
@@ -1550,6 +1578,7 @@ function upperPiece(
     body: fit.body,
     bodyUse: (i) => bodyMesh.parts[i * 4 + 1] < 0.5 && bodyMesh.parts[i * 4 + 3] < 0.5,
     tile: ctx.tile,
+    chinY: m.chinY,
     puffy: opts.puffy,
     // 下に着た服のえりより外へ（首の軸から測る。胴の重ね着の表は粗くて、えりには使えない）
     outside: layers && ((x, y, z) => layers.neckOuter(x, y, z, m.neckCz)),
@@ -1659,18 +1688,234 @@ function matchNormals(sheets: THREE.BufferGeometry[], y: number, cz: number) {
 /** 上下2枚の布を、つなぎ目から上に少しだけ重ねる長さ */
 const LAP = 0.006;
 
+/** 切り口の輪に、布をぴんと渡した形（おしりのまん中や脚のつけ根のくぼみに、布を沿わせない） */
+function tautRing(rim: [number, number][], y: number, m: Marks): Ring | undefined {
+  const cz = m.torsoCz(y);
+  const hull = convexHull(rim.map(([x, z]): [number, number] => [x, z - cz]));
+  if (hull.length < 3) return undefined;
+  // 点ごとに輪を調べると重いので、向きごとの距離を先に出しておく（3度きざみ。ずれは 0.1mm もない）
+  const N = 120;
+  const r = Float32Array.from({ length: N }, (_, b) => {
+    const a = (b / N) * Math.PI * 2;
+    return rayToHull(hull, Math.sin(a), Math.cos(a));
+  });
+  return (x, dz) => {
+    const f = (Math.atan2(x, dz) / (Math.PI * 2) + 1) * N;
+    const b = Math.floor(f);
+    return lerp(r[b % N], r[(b + 1) % N], f - b);
+  };
+}
+
+/** 面（index の end まで）を高さ y で水平に切った、切り口の点 [x, z] */
+function sliceAt(g: THREE.BufferGeometry, end: number, y: number): [number, number][] {
+  const pos = g.getAttribute('position');
+  const idx = g.getIndex()!;
+  const out: [number, number][] = [];
+  for (let k = 0; k < end; k++) {
+    const [i, j] = [idx.getX(k), idx.getX(k % 3 === 2 ? k - 2 : k + 1)];
+    const [a, b] = [pos.getY(i) - y, pos.getY(j) - y];
+    if (a < 0 === b < 0) continue;
+    const t = a / (a - b);
+    out.push([lerp(pos.getX(i), pos.getX(j), t), lerp(pos.getZ(i), pos.getZ(j), t)]);
+  }
+  return out;
+}
+
+/** 高さごとの、布をぴんと渡した輪（その高さの近くの点から作る） */
+function tautRings(
+  verts: Iterable<number>,
+  at: (i: number) => [number, number, number],
+  m: Marks,
+): (y: number) => Ring | undefined {
+  const STEP = 0.005;
+  const slices = new Map<number, [number, number][]>();
+  for (const i of verts) {
+    const [x, y, z] = at(i);
+    const k = Math.round(y / STEP);
+    for (const q of [k - 1, k, k + 1]) {
+      const list = slices.get(q);
+      if (list) list.push([x, z]);
+      else slices.set(q, [[x, z]]);
+    }
+  }
+  // 使う高さの分だけ作る
+  const rings = new Map<number, Ring | undefined>();
+  return (y) => {
+    const k = Math.round(y / STEP);
+    if (!rings.has(k)) rings.set(k, tautRing(slices.get(k) ?? [], k * STEP, m));
+    return rings.get(k);
+  };
+}
+
 /**
- * 下の布の重ねしろ（高さ y のすぐ下から上）を、上の布の内側へ入れる。腰の後ろは上へ行くほど細いので、
+ * 上の布（胴）のつなぎ目の近くを、下の布と段にならないように整える。
+ * おしりのまん中などのくぼみは、高さごとに布をぴんと渡して埋め（くぼみの中で布が折り重なって、縦の筋に見えるため）、
+ * つなぎ目では、下の布（重ね着で外へ押し出されていることがある）の太さまで広げる
+ */
+function fillToHem(upper: THREE.BufferGeometry, lower: THREE.BufferGeometry, y: number, m: Marks) {
+  const TOP = 0.1;
+  const pos = upper.getAttribute('position');
+  const nrm = upper.getAttribute('normal');
+  const verts = [...new Set(upper.getIndex()!.array.slice(0, upper.groups[2].start))].filter(
+    (i) => pos.getY(i) < y + TOP,
+  );
+  const taut = tautRings(verts, (i) => [pos.getX(i), pos.getY(i), pos.getZ(i)], m);
+  const low = lower.getAttribute('position');
+  // 切り落とした、面に使わない頂点は数えない
+  const lowVerts = new Set(lower.getIndex()!.array);
+  // 下の布も、つなぎ目の近くは、前のまん中などのくぼみを埋める（中の服に左右だけ押し出されて、まん中が段になるため）
+  const lowTaut = tautRings(lowVerts, (i) => [low.getX(i), low.getY(i), low.getZ(i)], m);
+  for (const i of lowVerts) {
+    const cz = m.torsoCz(low.getY(i));
+    const [x, dz] = [low.getX(i), low.getZ(i) - cz];
+    const own = Math.hypot(x, dz);
+    if (low.getY(i) < y - 0.15) continue;
+    const need = (lowTaut(low.getY(i))?.(x, dz) ?? 0) - own;
+    const k =
+      1 + (Math.max(0, need) * (1 - smooth((y - low.getY(i)) / 0.15))) / Math.max(own, 1e-6);
+    low.setX(i, x * k);
+    low.setZ(i, cz + dz * k);
+  }
+  const hem = tautRing(sliceAt(lower, lower.getIndex()!.count, y - 0.006), y, m);
+  for (const i of verts) {
+    const up = pos.getY(i) - y;
+    const cz = m.torsoCz(pos.getY(i));
+    const [x, dz] = [pos.getX(i), pos.getZ(i) - cz];
+    const own = Math.hypot(x, dz);
+    if (own < 1e-6) continue;
+    const fill =
+      Math.max(0, (taut(pos.getY(i))?.(x, dz) ?? 0) - own) *
+      (1 - smooth((up - TOP * 0.6) / (TOP * 0.4)));
+    const wide = Math.max(0, (hem?.(x, dz) ?? 0) - own - fill) * (1 - smooth(up / 0.07));
+    const k = 1 + (fill + wide) / own;
+    pos.setX(i, x * k);
+    pos.setZ(i, cz + dz * k);
+    // くぼみの壁だったところは横を向いているので、外へ向け直す
+    const turn = smooth((fill - 0.0005) / 0.002);
+    const n = new THREE.Vector3().fromBufferAttribute(nrm, i);
+    n.lerp(new THREE.Vector3(x / own, n.y * 0.5, dz / own), turn).normalize();
+    nrm.setXYZ(i, n.x, n.y, n.z);
+  }
+  // 上の布のほうが太い向き（しわのふくらみなど）は、下の布を、つなぎ目へ近いほど同じ太さまで広げる
+  const above = tautRing(sliceAt(upper, upper.groups[2].start, y + 0.001), y, m);
+  if (above && hem)
+    for (const i of lowVerts) {
+      const cz = m.torsoCz(low.getY(i));
+      const [x, dz] = [low.getX(i), low.getZ(i) - cz];
+      const own = Math.hypot(x, dz);
+      const wide = Math.max(0, above(x, dz) - hem(x, dz)) * (1 - smooth((y - low.getY(i)) / 0.12));
+      if (own < 1e-6 || wide <= 0) continue;
+      low.setX(i, x * (1 + wide / own));
+      low.setZ(i, cz + dz * (1 + wide / own));
+    }
+  // くぼみの中で折り返していた三角形は、平らに伸ばすと裏返って重なる。上に表の布があるので、つぶして消す
+  const index = upper.getIndex()!;
+  const near = new Set(verts);
+  const [a, b, c] = [0, 0, 0].map(() => new THREE.Vector3());
+  for (let k = 0; k < upper.groups[2].start; k += 3) {
+    const t = [0, 1, 2].map((q) => index.getX(k + q));
+    if (!t.every((i) => near.has(i))) continue;
+    [a, b, c].forEach((v, q) => v.fromBufferAttribute(pos, t[q]));
+    const face = b.clone().sub(a).cross(c.clone().sub(a));
+    if (face.x * a.x + face.z * (a.z - m.torsoCz(a.y)) < 0) index.setXYZ(k, t[0], t[0], t[0]);
+  }
+}
+
+/**
+ * 下の布の重ねしろ（高さ y より上）を、上の布の内側へ入れる。腰の後ろは上へ行くほど細いので、
  * 同じ太さのままだと外へはみ出して、小さな段に見える。面の向きは変えない（陰の帯を作らない）
  */
 function tuckLap(g: THREE.BufferGeometry, y: number, cz: number) {
   const pos = g.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
-    const up = pos.getY(i) - y + 0.003;
+    const up = pos.getY(i) - y;
     if (up <= 0) continue;
     const [x, dz] = [pos.getX(i), pos.getZ(i) - cz];
     const k = 1 - (1.3 * up) / Math.max(0.03, Math.hypot(x, dz));
     pos.setXYZ(i, x * k, pos.getY(i), cz + dz * k);
+  }
+}
+
+/**
+ * スカートのメッシュを、体型に合わせたあとの丸い筒にそろえる。脚のあいだの頂点は、左右の脚の変形が混ざって
+ * 前後が入れかわったり重なったりする（写真の体型で、前が縦に割れて見える）ので、変形の前のならび（向き）のまま、
+ * 高さごとの輪郭（凸包）の上に置き直す
+ */
+function roundSkirt(fit: Fitted): Float32Array {
+  const { skirt, skirtAngle, marks: m } = fit;
+  const p = skirt.slice();
+  const STEP = 0.005;
+  const HALF = 0.012;
+  const slices = new Map<number, [number, number][]>();
+  for (let i = 0; i < p.length; i += 3) {
+    const at: [number, number] = [p[i], p[i + 2] - m.torsoCz(p[i + 1])];
+    const [lo, hi] = [Math.ceil((p[i + 1] - HALF) / STEP), Math.floor((p[i + 1] + HALF) / STEP)];
+    for (let k = lo; k <= hi; k++) {
+      const list = slices.get(k);
+      if (list) list.push(at);
+      else slices.set(k, [at]);
+    }
+  }
+  const hulls = new Map([...slices].map(([k, pts]) => [k, convexHull(pts)]));
+  for (let i = 0; i < p.length; i += 3) {
+    const hull = hulls.get(Math.round(p[i + 1] / STEP));
+    const [ux, uz] = [Math.sin(skirtAngle[i / 3]), Math.cos(skirtAngle[i / 3])];
+    const r = hull ? rayToHull(hull, ux, uz) : 0;
+    if (r <= 0) continue;
+    p[i] = ux * r;
+    p[i + 2] = m.torsoCz(p[i + 1]) + uz * r;
+  }
+  return p;
+}
+
+/**
+ * スカートを、腰からすそへまっすぐ広げる。写真の体型では、メッシュがふくらはぎの太さを拾って、ひざの下で
+ * ふくらむので、腰の輪とすその輪をまっすぐつなぐ。spread は、下がる長さあたり片側で広がってよい上限。
+ * 脚（skin）がそれより外に出る向きは、脚が収まるところまで、上から下までまとめて広げる（脚の形を拾わない）
+ */
+function fallFromHip(p: Float32Array, m: Marks, hemY: number, spread: number, skin: Layers) {
+  const near = (y: number) => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i < p.length; i += 3)
+      if (Math.abs(p[i + 1] - y) < 0.02)
+        pts.push([p[i], p[i + 2] - m.torsoCz(p[i + 1]) + m.torsoCz(y)]);
+    return hemRing(pts, y, m);
+  };
+  const from = m.hipY;
+  const hip = near(from);
+  const hem = near(hemY + 0.015);
+  if (!hip || !hem) return;
+  const N = 72;
+  let slopes = Float32Array.from({ length: N }, (_, b) => {
+    const a = ((b + 0.5) / N) * Math.PI * 2;
+    const [ux, uz] = [Math.sin(a), Math.cos(a)];
+    const top = hip(ux, uz);
+    let slope = clamp((hem(ux, uz) - top) / (from - hemY), 0, spread);
+    for (let y = from - 0.08; y > hemY; y -= 0.01) {
+      const leg = skin.outer(ux * 0.1, y, m.torsoCz(y) + uz * 0.1);
+      if (leg) slope = Math.max(slope, (leg + 0.007 - top) / (from - y));
+    }
+    return slope;
+  });
+  // となりの向きとならす（広いほうに寄せてから）
+  const beside = (b: number) => [slopes[(b + N - 1) % N], slopes[b], slopes[(b + 1) % N]];
+  for (let pass = 0; pass < 3; pass++) slopes = slopes.map((_, b) => Math.max(...beside(b)));
+  for (let pass = 0; pass < 6; pass++)
+    slopes = slopes.map((_, b) => beside(b).reduce((u, v) => u + v) / 3);
+  for (let i = 0; i < p.length; i += 3) {
+    const y = p[i + 1];
+    const down = from - y;
+    const cz = m.torsoCz(y);
+    const [x, dz] = [p[i], p[i + 2] - cz];
+    const own = Math.hypot(x, dz);
+    if (down <= 0 || own < 1e-6) continue;
+    const top = hip(x, dz);
+    const f = (Math.atan2(x, dz) / (Math.PI * 2)) * N - 0.5 + N;
+    const b = Math.floor(f);
+    const slope = lerp(slopes[b % N], slopes[(b + 1) % N], f - b);
+    const k = lerp(own, top + slope * down, smooth(down / 0.03)) / own;
+    p[i] = x * k;
+    p[i + 2] = cz + dz * k;
   }
 }
 
@@ -1692,7 +1937,7 @@ function skirtPiece(
 ): Piece | undefined {
   const { human, fit, m } = ctx;
   const mesh = human.skirt;
-  const pos = fit.skirt;
+  const pos = roundSkirt(fit);
   const { join } = opts;
   const spec: CutSpec = {
     keep: (i, at) => {
@@ -1700,16 +1945,18 @@ function skirtPiece(
       return Math.min(y - opts.hemY, join ? join.y + LAP - y : Infinity);
     },
     // つなぎ目では上半分の布と同じ太さにし、下へ行くにつれてスカートの形に（腰に段を作らない）
-    drape:
-      join &&
-      ((p) => {
-        // 体（と下着）が、まっすぐ落とした布から出ないように
-        const skin = new Layers(m.torsoCz);
-        const { index, parts } = human.tights;
-        skin.add(fit.tights, index, (i) => parts[i * 4 + 1] < 0.5);
+    drape: (p) => {
+      // 体（と下着）が、まっすぐ落とした布から出ないように
+      const skin = new Layers(m.torsoCz);
+      const { index, parts } = human.tights;
+      skin.add(fit.tights, index, (i) => parts[i * 4 + 1] < 0.5);
+      fallFromHip(p, m, opts.hemY, 0.09 + opts.flare, skin);
+      if (join) {
         // スカートの形の、つなぎ目の高さでの太さ
         const shape = new Layers(m.torsoCz);
         shape.add(p, mesh.index, () => true);
+        const hemAt = opts.hemY + 0.015;
+        const drop = join.y - hemAt;
         for (let i = 0; i < p.length; i += 3) {
           const down = join.y - p[i + 1];
           const cz = m.torsoCz(p[i + 1]);
@@ -1719,16 +1966,38 @@ function skirtPiece(
           const ring = join.ring(x, dz);
           const gap = ring - shape.outer(x, join.y, m.torsoCz(join.y) + dz);
           // つなぎ目のすぐ下は同じ太さのままほぼまっすぐ落とし（おしりの下や脚のつけ根の形を拾わない）、
-          // その下はスカートの広がり方のまま、太さの差だけ少しずつ減らす
+          // そこからすその太さまで、だんだん広がる1本の線でつなぐ（途中で急に広がると、腰の横に角が出る）
           const straight = ring - (down < 0 ? 0.0015 * smooth(-down / LAP) : 0.03 * down);
-          const below = Math.max(own + gap * (1 - smooth(down / 0.3)), ring - 0.08 * down);
+          const end = shape.outer(x, hemAt, m.torsoCz(hemAt) + dz);
+          const wide = Math.max(end + gap * (1 - smooth(drop / 0.3)), ring - 0.08 * drop);
+          const t = clamp(down / drop, 0, 1.1);
           const k = smooth((down - 0.04) / 0.16);
-          const r = lerp(straight, below, k);
+          const r = down < 0 ? straight : ring + (wide - ring) * t ** 1.4;
           p[i] = (x / own) * r;
           p[i + 2] = lerp(m.torsoCz(join.y), cz, k) + (dz / own) * r;
         }
-        skin.push(p, Array(p.length / 3).keys(), { from: join.y, gap: 0.007 });
-      }),
+      }
+      skin.push(p, Array(p.length / 3).keys(), {
+        from: join ? join.y : m.hipY,
+        gap: join ? 0.007 : 0.003,
+      });
+      // 左右の太ももに押された前のまん中が、へこまないように
+      if (join) {
+        const taut = tautRings(
+          Array(p.length / 3).keys(),
+          (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
+          m,
+        );
+        for (let i = 0; i < p.length; i += 3) {
+          const cz = m.torsoCz(p[i + 1]);
+          const [x, dz] = [p[i], p[i + 2] - cz];
+          const own = Math.hypot(x, dz);
+          const k = Math.max(1, (taut(p[i + 1])?.(x, dz) ?? 0) / Math.max(own, 1e-6));
+          p[i] = x * k;
+          p[i + 2] = cz + dz * k;
+        }
+      }
+    },
     // 下に向かって少し広がる
     ease: (i) => opts.ease + Math.max(0, m.hipY - pos[i * 3 + 1]) * opts.flare,
     // 後ろ半分は生地の見本
@@ -1960,7 +2229,7 @@ function pantsPiece(
         for (const i of verts)
           p[i * 3 + 1] = lerp(p[i * 3 + 1], pos[i * 3 + 1], smooth((legT(i) - 0.85) / 0.07));
         // 細いパンツは脚の形にいくらか沿う。太いパンツのすそは、ふくらはぎと同じ太さのまま
-        const [amount, hem] = { slim: [0.8, 0], regular: [1, 0.4], wide: [1, 1] }[opts.width];
+        const [amount, hem] = { slim: [0.8, 0], regular: [1, 0.25], wide: [1, 1] }[opts.width];
         fallStraight(p, verts, legAxis(s), legT, opts.to, amount, hem);
         // まん中を越えて、反対の脚に入らないように
         const side = s === 0 ? -1 : 1;
@@ -2093,7 +2362,7 @@ export function garmentPieces(
       const upper = upperPiece(ctx, { ...up, cutY, photoRect: [bu0, v, bu1, 1] });
       if (!upper.length) return [];
       const { rim, photoX, swatchPlane } = upper[0].geometry.userData;
-      const ring = hemRing(rim, cutY, m);
+      const ring = tautRing(rim, cutY, m);
       const lower =
         ring &&
         skirtPiece(ctx, {
@@ -2115,6 +2384,7 @@ export function garmentPieces(
           },
         });
       if (!lower) return upper;
+      fillToHem(upper[0].geometry, lower.geometry, cutY, m);
       matchNormals([upper[0].geometry, lower.geometry], cutY, m.torsoCz(cutY));
       tuckLap(lower.geometry, cutY, m.torsoCz(cutY));
       return [...upper, lower];
@@ -2202,7 +2472,7 @@ export function garmentPieces(
           ? (t: number) => 0.014 + t * 0.014
           : shape.width === 'slim'
             ? () => 0.006
-            : (t: number) => 0.011 + t * 0.004;
+            : (t: number) => 0.011 - t * 0.005;
       // 長いパンツは、すそを少し広げて靴の履き口にかぶせる（靴の上に布が乗るように）
       const ease =
         to > 0.9
@@ -2215,7 +2485,7 @@ export function garmentPieces(
         to,
         ease,
         // すそが太ももからどれだけ細くなるか（ふつうの太さは、すそに向かって少し細くなる）
-        drape: shape.width === 'wide' ? 0.97 : shape.width === 'regular' ? 0.62 : 0,
+        drape: shape.width === 'wide' ? 0.97 : shape.width === 'regular' ? 0.35 : 0,
         room: to > 0.9 ? photo.shoeRoom : undefined,
         width: shape.width,
       });
